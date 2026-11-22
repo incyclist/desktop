@@ -22,7 +22,15 @@ function resolveLogUrl(url, settings, env=process.env) {
 exports.PROD_LOG_SERVER_URL = PROD_LOG_SERVER_URL;
 exports.TEST_LOG_SERVER_URL = TEST_LOG_SERVER_URL;
 exports.resolveLogUrl = resolveLogUrl;
+
+// Per-request and per-connection lines of the local-link transport stay in the local log file:
+// they are high-volume and describe individual LAN peers.
+const LOCAL_ONLY_CONTEXTS = new Set(['LocalLinkRequests']);
+
 function restLogFilter(context, event) {
+
+    if (LOCAL_ONLY_CONTEXTS.has(context))
+        return false;
 
     let fl = fileLogFilter(context, event);
     return fl;

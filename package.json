@@ -37,6 +37,7 @@
     "node": ">=24.0.0"
   },
   "dependencies": {
+    "@homebridge/dbus-native": "^0.7.9",
     "@serialport/bindings-cpp": "^10.8.0",
     "@stoprocent/noble": "^1.19.1",
     "axios": "^1.21.1",

@@ -14,6 +14,8 @@ jest.mock('electron', () => ({
 }))
 
 jest.mock('../utils', () => ({
+    ipcHandle: jest.fn(),
+    ipcCall: jest.fn(() => jest.fn()),
     ipcHandleNoResponse: jest.fn(),
     ipcHandleSync: jest.fn(),
     ipcCallSync: jest.fn(() => jest.fn()),
@@ -39,7 +41,7 @@ jest.mock('./device-cache', () => ({
 }))
 
 const { app } = require('electron')
-const { ipcHandleNoResponse, ipcHandleSync, ipcCallSync, ipcCallNoResponse, ipcSendEvent } = require('../utils')
+const { ipcHandle, ipcCall, ipcHandleNoResponse, ipcHandleSync, ipcCallSync, ipcCallNoResponse, ipcSendEvent } = require('../utils')
 const WebBleFeature = require('./feature')
 
 beforeEach(() => {
@@ -1015,6 +1017,12 @@ describe('WebBleFeature — register', () => {
         expect(keys).toContain('webble-log')
     })
 
+    test('registers webble-get-manufacturer-data as an async handler', () => {
+        const feature = WebBleFeature.getInstance()
+        feature.register({})
+        expect(ipcHandle).toHaveBeenCalledWith('webble-get-manufacturer-data', expect.any(Function), expect.anything())
+    })
+
     test('registers webble-get-mac and webble-take-approved as sync handlers', () => {
         const feature = WebBleFeature.getInstance()
         feature.register({})
@@ -1080,7 +1088,7 @@ describe('WebBleFeature — registerRenderer (platform gating)', () => {
             const spec = { registerFeatures: jest.fn() }
             const feature = WebBleFeature.getInstance()
             feature.registerRenderer(spec, { send: jest.fn(), on: jest.fn(), removeAllListeners: jest.fn() })
-            expect(spec.registerFeatures).toHaveBeenCalledWith(['webble', 'webble-services', 'webble-known-names'])
+            expect(spec.registerFeatures).toHaveBeenCalledWith(['webble', 'webble-services', 'webble-known-names', 'webble-manufacturerData'])
         })
     })
 
@@ -1136,6 +1144,13 @@ describe('WebBleFeature — registerRenderer', () => {
         expect(typeof spec.webble.log).toBe('function')
     })
 
+    test('wires getManufacturerData via ipcCall', () => {
+        const feature = WebBleFeature.getInstance()
+        feature.registerRenderer(spec, ipcRenderer)
+        expect(ipcCall.mock.calls.map(c => c[0])).toContain('webble-get-manufacturer-data')
+        expect(typeof spec.webble.getManufacturerData).toBe('function')
+    })
+
     test('wires getMac and takeApproved via ipcCallSync', () => {
         const feature = WebBleFeature.getInstance()
         feature.registerRenderer(spec, ipcRenderer)
@@ -1157,7 +1172,7 @@ describe('WebBleFeature — registerRenderer', () => {
     test('announces webble capabilities', () => {
         const feature = WebBleFeature.getInstance()
         feature.registerRenderer(spec, ipcRenderer)
-        expect(spec.registerFeatures).toHaveBeenCalledWith(['webble', 'webble-services', 'webble-known-names'])
+        expect(spec.registerFeatures).toHaveBeenCalledWith(['webble', 'webble-services', 'webble-known-names', 'webble-manufacturerData'])
     })
 
     test('startScanning sends webble-start-scan IPC', () => {
@@ -1181,4 +1196,22 @@ describe('WebBleFeature — registerRenderer', () => {
         expect(ipcRenderer.send).toHaveBeenCalledWith('webble-connect', 'dev-123')
     })
 
+})
+
+describe('WebBleFeature — getManufacturerData', () => {
+
+    test('hands the bytes over as an array, which survives IPC', async () => {
+        const feature = WebBleFeature.getInstance()
+        feature.manufacturerData = { get: jest.fn().mockResolvedValue(Buffer.from([0x4a, 0x09, 0x0b])) }
+
+        expect(await feature.getManufacturerData('AA:BB:CC:DD:EE:01')).toEqual([0x4a, 0x09, 0x0b])
+        expect(feature.manufacturerData.get).toHaveBeenCalledWith('AA:BB:CC:DD:EE:01')
+    })
+
+    test('null if there is no data', async () => {
+        const feature = WebBleFeature.getInstance()
+        feature.manufacturerData = { get: jest.fn().mockResolvedValue(null) }
+
+        expect(await feature.getManufacturerData('AA:BB:CC:DD:EE:01')).toBeNull()
+    })
 })

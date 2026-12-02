@@ -67,6 +67,7 @@ class WebBleIpcBinding extends EventEmitter {
         // offers it again only after the others have had their turn. Connects to a device we want (pairing,
         // reconnect) keep the full number of attempts.
         this._probeConnectAttempts = 1
+        this._manufacturerDataTimeoutMs = 3000
         this._gattRetryDelayMs = 500
         this._connectWaitTimeoutMs = 30000
         this._gattReleaseGraceMs = 15000
@@ -180,7 +181,7 @@ class WebBleIpcBinding extends EventEmitter {
             seen.add(entry)
             if (!entry.probed || !entry.name || !entry.mac) continue
             this._log({ message: 'startScanning: re-emitting', device: entry.name, serviceUuids: entry.serviceUuids, debug: true })
-            const peripheral = this._createPeripheral({ id: entry.mac, name: entry.name, serviceUuids: entry.serviceUuids })
+            const peripheral = this._createPeripheral({ id: entry.mac, name: entry.name, serviceUuids: entry.serviceUuids, manufacturerData: entry.manufacturerData })
             this.emit('discover', peripheral)
         }
 
@@ -280,12 +281,15 @@ class WebBleIpcBinding extends EventEmitter {
             return
         }
 
+        // Web Bluetooth does not expose the advertisement, so the manufacturer data comes from BlueZ (needs the MAC)
+        await this._loadManufacturerData(entry)
+
         // Already probed this physical device (matched via MAC or session id) — the
         // opaque id may have changed, but the services are known: re-emit from cache.
         if (entry.probed) {
             const id = entry.mac ?? entry.opaqueId
             this._log({ message: 're-emitting known device', device: entry.name, id, debug: true })
-            const peripheral = this._createPeripheral({ id, name: entry.name, serviceUuids: entry.serviceUuids })
+            const peripheral = this._createPeripheral({ id, name: entry.name, serviceUuids: entry.serviceUuids, manufacturerData: entry.manufacturerData })
             this.emit('discover', peripheral)
             return
         }
@@ -339,8 +343,36 @@ class WebBleIpcBinding extends EventEmitter {
 
         const id = entry.mac ?? entry.opaqueId
         this._log({ message: 'emitting discover for', device: device.name, services: serviceUuids, id, debug: true })
-        const peripheral = this._createPeripheral({ id, name: device.name, serviceUuids })
+        const peripheral = this._createPeripheral({ id, name: device.name, serviceUuids, manufacturerData: entry.manufacturerData })
         this.emit('discover', peripheral)
+    }
+
+    /**
+     * Ask main for the manufacturer data of a device (read from BlueZ). Best effort: any failure leaves the entry
+     * without data, which is how devices behave without this feature. Asked again at the next encounter as long as
+     * there is none, since BlueZ may not have had the data yet.
+     */
+    async _loadManufacturerData(entry) {
+        if (entry.manufacturerData || !entry.mac)
+            return
+        const get = this.getApi()?.getManufacturerData
+        if (typeof get !== 'function')
+            return
+
+        try {
+            const bytes = await this._withTimeout(get(entry.mac), this._manufacturerDataTimeoutMs, 'manufacturer data')
+            if (Array.isArray(bytes) && bytes.length > 0) {
+                entry.manufacturerData = Buffer.from(bytes)
+                this._log({ message: 'manufacturer data read', device: entry.name, manufacturerData: entry.manufacturerData.toString('hex') })
+            }
+            else if (!entry.noManufacturerDataLogged) {
+                entry.noManufacturerDataLogged = true
+                this._log({ message: 'no manufacturer data', device: entry.name })
+            }
+        }
+        catch (err) {
+            this._log({ message: 'manufacturer data not available', device: entry.name, error: err?.message, debug: true })
+        }
     }
 
     /**
@@ -451,6 +483,7 @@ class WebBleIpcBinding extends EventEmitter {
             advertisement: {
                 localName: deviceInfo.name,
                 serviceUuids: deviceInfo.serviceUuids || [],
+                manufacturerData: deviceInfo.manufacturerData,
             },
             state: 'disconnected',
             services: [],

@@ -20,6 +20,9 @@ const { isArrayBuffer } = require('util/types');
 
 const server = DEFAULT_UPDATE_SERVER_URL;
 
+// advertisement data type "manufacturer specific data"
+const MANUFACTURER_DATA_TYPE = 255;
+
 const uuid = (s) => {
     //console.log(s)
     if (s) {
@@ -644,6 +647,8 @@ class WinrtBindings extends events.EventEmitter {
                     else {
                         if (d.advertisement.localName === '' && advertisement.localName !== '')
                             d.advertisement.localName = advertisement.localName;
+                        if (advertisement.manufacturerData)
+                            d.advertisement.manufacturerData = advertisement.manufacturerData;
                         if (advertisement.serviceUuids)
                             advertisement.serviceUuids.forEach(sid => {
                                 if (!d.advertisement.serviceUuids)
@@ -806,16 +811,27 @@ class WinrtBindings extends events.EventEmitter {
             return announced?.length>0  ? announced : existing.localName??''
         }
 
+        // the helper sends all advertisement data sections; type 255 is the manufacturer specific data,
+        // starting with the company id (same layout as noble delivers it on macOS).
+        // It can be in the advertisement packet or in the scan response, so a value we have stays until a new one arrives
+        const getManufacturerData = () => {
+            const section = Array.isArray(message.adStructures) ? message.adStructures.find( s => s?.type===MANUFACTURER_DATA_TYPE && Array.isArray(s.data)) : undefined
+            return section ? Buffer.from(section.data) : existing.manufacturerData
+        }
+
         const advertisement =  {
             uuid,
             address,
             localName: getName(),
             serviceUuids: getServices(),
             serviceData: [],
-            manufacturerData: message.manufacturerData
+            manufacturerData: getManufacturerData()
         };
 
-        if ( JSON.stringify(advertisement) === JSON.stringify(previous)) {
+        // sensors which put counters into the manufacturer data would change the advertisement with every packet
+        // (and cause a log entry each time), so it does not take part in the comparison
+        const comparable = ({manufacturerData:_ignored, ...rest}) => JSON.stringify(rest)
+        if ( comparable(advertisement) === comparable(previous)) {
             advertisement.ts = existing.ts
         }
         advertisement.rssi = message.rssi

@@ -85,7 +85,8 @@ jobs:
 
     - name: Flatten output for a predictable artifact layout
       run: |
-        find out/make -mindepth 2 -iname "*.zip" -exec mv {} out/make/ \;
+        # Forge 8 writes DMGs to out/make/dmg/<arch>/ (file names include the arch, so they stay unique)
+        find out/make -mindepth 2 \( -iname "*.zip" -o -iname "*.dmg" \) -exec mv {} out/make/ \;
 
     - uses: actions/upload-artifact@v7
       with:

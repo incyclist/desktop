@@ -201,14 +201,17 @@ where cross-compiling native Node addons for a different CPU architecture is
 generally unreliable. This mirrors the pre-existing local dev convention in
 `package.json`'s `make-mac-dist`/`make-mac-dist-arm` scripts.
 
-A "Flatten output" step runs after both builds: `maker-dmg`/`maker-pkg` write
-flat to `out/make/`, but `maker-zip` nests three levels deep at
-`out/make/zip/<platform>/<arch>/`. Without flattening, the uploaded artifact
-ends up with dmg/pkg at the top level and the zip buried in a `zip/darwin/…`
-folder — which is what showed up initially as "the zip is a folder, not a
-file." Filenames already include the arch (`Incyclist-<version>-<arch>.dmg`
-etc.), so both architectures' outputs coexist in `out/make/` without
-colliding, and ship in a single `incyclist-mac` artifact.
+A "Flatten output" step runs after both builds: `maker-zip` nests three levels
+deep at `out/make/zip/<platform>/<arch>/` and, since Forge 8, `maker-dmg`
+writes to `out/make/dmg/<arch>/` (`maker-pkg` likewise to `pkg/<arch>/`, but
+only the unused `appstore` config uses it — the signed `.pkg` is built by hand
+straight into `out/make/`). Without flattening, the uploaded artifact would
+have the zip and dmg buried in subfolders — which is what showed up initially
+as "the zip is a folder, not a file." Filenames already include the arch
+(`Incyclist-<version>-<arch>.dmg` etc.), so both architectures' outputs coexist
+in `out/make/` without colliding, and ship in a single `incyclist-mac`
+artifact. If the `appstore` target is ever built in CI, `maker-pkg` names its
+file `Incyclist.pkg` without the arch, so flatten it with an arch suffix.
 
 ---
 

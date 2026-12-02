@@ -1,7 +1,8 @@
 const { app, ipcMain } = require('electron')
-const { ipcHandleNoResponse, ipcHandleSync, ipcCallSync, ipcCallNoResponse } = require('../utils')
+const { ipcHandle, ipcHandleNoResponse, ipcHandleSync, ipcCall, ipcCallSync, ipcCallNoResponse } = require('../utils')
 const Feature = require('../base')
 const WebBleIpcBinding = require('./ipc-binding')
+const BluezManufacturerData = require('./bluez-manufacturer-data')
 const WebBleDeviceCache = require('./device-cache')
 const { isKnownDeviceName, setKnownDeviceNames, getKnownNamesVersion } = require('./known-device-names')
 const { EventLogger } = require('gd-eventlog')
@@ -35,6 +36,7 @@ class WebBleFeature extends Feature {
         super()
         this.logger = new EventLogger('WebBLE')
         this.deviceCache = WebBleDeviceCache.getInstance()
+        this.manufacturerData = new BluezManufacturerData({ log: (entry) => this.logger.logEvent(entry) })
 
         // Scanning and connecting are independent: a connect request must never
         // stop the request loop, otherwise no further devices get discovered.
@@ -429,6 +431,15 @@ class WebBleFeature extends Feature {
         return null
     }
 
+    /**
+     * Manufacturer data of a device, which Web Bluetooth does not expose on Linux. Read from BlueZ.
+     * Returns the bytes as an array (company id little endian, followed by the data), or null.
+     */
+    async getManufacturerData(mac) {
+        const data = await this.manufacturerData.get(mac)
+        return data ? [...data] : null
+    }
+
     _triggerScanIteration() {
         if (this._iterationInFlight) return
         if (!this._shouldLoop()) return
@@ -479,6 +490,7 @@ class WebBleFeature extends Feature {
         ipcHandleNoResponse('webble-disconnect', this.disconnect.bind(this), ipcMain)
         ipcHandleSync('webble-get-mac', this.getMac.bind(this), ipcMain)
         ipcHandleSync('webble-take-approved', this.takeApproved.bind(this), ipcMain)
+        ipcHandle('webble-get-manufacturer-data', this.getManufacturerData.bind(this), ipcMain)
         ipcHandleNoResponse('webble-probe-failed', this.reportProbeFailed.bind(this), ipcMain)
         ipcHandleNoResponse('webble-connect-succeeded', this.reportConnectSucceeded.bind(this), ipcMain)
         ipcHandleNoResponse('webble-unsupported-device', this.reportUnsupportedDevice.bind(this), ipcMain)
@@ -515,6 +527,7 @@ class WebBleFeature extends Feature {
 
         spec.webble.getMac = ipcCallSync('webble-get-mac', ipcRenderer)
         spec.webble.takeApproved = ipcCallSync('webble-take-approved', ipcRenderer)
+        spec.webble.getManufacturerData = ipcCall('webble-get-manufacturer-data', ipcRenderer)
         spec.webble.reportProbeFailed = ipcCallNoResponse('webble-probe-failed', ipcRenderer)
         spec.webble.reportConnectSucceeded = ipcCallNoResponse('webble-connect-succeeded', ipcRenderer)
         spec.webble.reportUnsupportedDevice = ipcCallNoResponse('webble-unsupported-device', ipcRenderer)
@@ -525,7 +538,9 @@ class WebBleFeature extends Feature {
         // announces its BLE service list — no desktop release needed for new services)
         // 'webble-known-names': binding supports setKnownDeviceNames() (the UI announces the list of known
         // trainer and sensor names, owned by incyclist-services — no desktop release needed to change it)
-        spec.registerFeatures(['webble', 'webble-services', 'webble-known-names'])
+        // 'webble-manufacturerData': the advertisements of the discovered devices carry the manufacturer data (read
+        // from BlueZ), as far as it is available
+        spec.registerFeatures(['webble', 'webble-services', 'webble-known-names', 'webble-manufacturerData'])
     }
 }
 

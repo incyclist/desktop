@@ -517,7 +517,7 @@ class BLEFeature extends Feature {
 
 
         spec.registerFeatures( [
-            'ble','ble-subscribe-fix', 'ble-pauseLogging'
+            'ble','ble-subscribe-fix', 'ble-pauseLogging', 'ble-manufacturerData'
         ] )  
 
     }

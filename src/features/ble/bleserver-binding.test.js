@@ -345,3 +345,89 @@ describe('WinrtBindings — write', () => {
     })
 
 })
+
+describe('WinrtBindings — manufacturer data', () => {
+
+    const ADDRESS = 'AA:BB:CC:DD:EE:FF'
+    // company id 0x094A (little endian), followed by the device type
+    const ZWIFT = [0x4a, 0x09, 0x0b]
+
+    let binding
+    let discovered
+
+    const message = (advType, adStructures, extra = {}) => ({
+        bluetoothAddress: ADDRESS, localName: 'Zwift Click', serviceUuids: [], rssi: -60, advType, adStructures, ...extra
+    })
+    const manufacturerSection = (data = ZWIFT) => ({ type: 255, data })
+
+    beforeEach(() => {
+        binding = newBinding()
+        binding.scanResult = {}
+        binding.scanProps = undefined
+        discovered = []
+        binding.on('discover', (_uuid, _address, _addressType, _connectable, advertisement) => { discovered.push(advertisement) })
+    })
+
+    test('data in the advertisement packet is part of the announced advertisement', () => {
+        binding.processScanResult(message('ConnectableUndirected', [{ type: 1, data: [6] }, manufacturerSection()]))
+
+        expect(discovered).toHaveLength(1)
+        expect(Buffer.isBuffer(discovered[0].manufacturerData)).toBe(true)
+        expect([...discovered[0].manufacturerData]).toEqual(ZWIFT)
+    })
+
+    test('data in the scan response only is added to the advertisement', () => {
+        binding.processScanResult(message('ConnectableUndirected', [{ type: 1, data: [6] }]))
+        expect(discovered[0].manufacturerData).toBeUndefined()
+
+        binding.processScanResult(message('ScanResponse', [manufacturerSection()]))
+
+        expect(discovered).toHaveLength(2)
+        expect([...discovered[1].manufacturerData]).toEqual(ZWIFT)
+    })
+
+    test('data in both is kept', () => {
+        binding.processScanResult(message('ConnectableUndirected', [manufacturerSection()]))
+        binding.processScanResult(message('ScanResponse', [manufacturerSection()]))
+
+        expect([...discovered[1].manufacturerData]).toEqual(ZWIFT)
+    })
+
+    test('a device without manufacturer data has none', () => {
+        binding.processScanResult(message('ConnectableUndirected', [{ type: 1, data: [6] }]))
+        binding.processScanResult(message('ScanResponse', []))
+
+        expect(discovered).toHaveLength(2)
+        discovered.forEach(a => expect(a.manufacturerData).toBeUndefined())
+    })
+
+    test('a message without the section keeps the value which was received before', () => {
+        binding.processScanResult(message('ConnectableUndirected', [manufacturerSection()]))
+        binding.processScanResult(message('ScanResponse', [{ type: 9, data: [0x5a] }]))
+
+        expect([...discovered[1].manufacturerData]).toEqual(ZWIFT)
+    })
+
+    test('a message without adStructures is handled', () => {
+        binding.processScanResult(message('ConnectableUndirected', undefined))
+
+        expect(discovered).toHaveLength(1)
+        expect(discovered[0].manufacturerData).toBeUndefined()
+    })
+
+    test('the old field manufacturerData of the message is not used', () => {
+        binding.processScanResult(message('ConnectableUndirected', [], { manufacturerData: Buffer.from(ZWIFT) }))
+
+        expect(discovered[0].manufacturerData).toBeUndefined()
+    })
+
+    test('changing data does not count as a changed advertisement', () => {
+        const first = binding.buildAdvertisement(message('ConnectableUndirected', [manufacturerSection([0x4a, 0x09, 0x01])]))
+        first.ts = 1234
+
+        const second = binding.buildAdvertisement(message('ConnectableUndirected', [manufacturerSection([0x4a, 0x09, 0x02])]))
+
+        expect(second.ts).toBe(1234)
+        expect([...second.manufacturerData]).toEqual([0x4a, 0x09, 0x02])
+    })
+})

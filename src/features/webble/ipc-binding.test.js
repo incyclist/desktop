@@ -1559,3 +1559,107 @@ describe('WebBleIpcBinding — dead-server recovery', () => {
     })
 
 })
+
+describe('WebBleIpcBinding — manufacturer data', () => {
+
+    const MAC = 'AA:BB:CC:DD:EE:01'
+    const ZWIFT = [0x4a, 0x09, 0x0b]
+
+    let binding, api, discovered
+
+    const approve = async (id = 'opaque-1', mac = MAC) => {
+        api.takeApproved.mockReturnValue(mac)
+        await binding._processDiscoveredDevice(makeBleDevice(id, 'Zwift Click', makeGattServer(['00000001-19ca-4651-86e5-fa29dcdd09d1'])), true)
+    }
+
+    beforeEach(() => {
+        api = makeApi({ getManufacturerData: jest.fn().mockResolvedValue(ZWIFT) })
+        binding = new WebBleIpcBinding()
+        binding.setApi(api)
+        binding._gattRetryDelayMs = 1
+        discovered = []
+        binding.on('discover', p => discovered.push(p))
+    })
+
+    test('the announced advertisement carries the data of the device, found by its MAC', async () => {
+        await approve()
+
+        expect(api.getManufacturerData).toHaveBeenCalledWith(MAC)
+        expect(discovered).toHaveLength(1)
+        expect(Buffer.isBuffer(discovered[0].advertisement.manufacturerData)).toBe(true)
+        expect([...discovered[0].advertisement.manufacturerData]).toEqual(ZWIFT)
+    })
+
+    test('without data the advertisement has none', async () => {
+        api.getManufacturerData.mockResolvedValue(null)
+        await approve()
+
+        expect(discovered).toHaveLength(1)
+        expect(discovered[0].advertisement.manufacturerData).toBeUndefined()
+    })
+
+    test('a failing request does not stop the announcement', async () => {
+        api.getManufacturerData.mockRejectedValue(new Error('no bus'))
+        await approve()
+
+        expect(discovered).toHaveLength(1)
+        expect(discovered[0].advertisement.manufacturerData).toBeUndefined()
+    })
+
+    test('a request which is never answered does not stop the announcement', async () => {
+        binding._manufacturerDataTimeoutMs = 20
+        api.getManufacturerData.mockReturnValue(new Promise(() => {}))
+        await approve()
+
+        expect(discovered).toHaveLength(1)
+        expect(discovered[0].advertisement.manufacturerData).toBeUndefined()
+    })
+
+    test('an older shell without the request works as before', async () => {
+        delete api.getManufacturerData
+        await approve()
+
+        expect(discovered).toHaveLength(1)
+        expect(discovered[0].advertisement.manufacturerData).toBeUndefined()
+    })
+
+    test('a device without MAC is not asked for', async () => {
+        await approve('opaque-1', null)
+
+        expect(api.getManufacturerData).not.toHaveBeenCalled()
+    })
+
+    test('data is asked for until there is some, and kept for the re-announcements', async () => {
+        api.getManufacturerData.mockResolvedValueOnce(null).mockResolvedValue(ZWIFT)
+
+        await approve()
+        await approve()
+        await approve()
+
+        expect(api.getManufacturerData).toHaveBeenCalledTimes(2)
+        expect(discovered).toHaveLength(3)
+        expect(discovered[0].advertisement.manufacturerData).toBeUndefined()
+        expect([...discovered[1].advertisement.manufacturerData]).toEqual(ZWIFT)
+        expect([...discovered[2].advertisement.manufacturerData]).toEqual(ZWIFT)
+    })
+
+    test('devices which share a name get their own data', async () => {
+        api.getManufacturerData.mockImplementation(async mac => mac === MAC ? [0x4a, 0x09, 0x0b] : [0x4a, 0x09, 0x0a])
+
+        await approve('opaque-1', MAC)
+        await approve('opaque-2', 'AA:BB:CC:DD:EE:02')
+
+        expect(discovered.map(p => p.advertisement.manufacturerData[2])).toEqual([0x0b, 0x0a])
+    })
+
+    test('devices announced again when a scan starts keep their data', async () => {
+        await approve()
+        discovered.length = 0
+
+        binding.startScanning([], false)
+
+        const again = discovered.filter(p => p.id === MAC)
+        expect(again).toHaveLength(1)
+        expect([...again[0].advertisement.manufacturerData]).toEqual(ZWIFT)
+    })
+})

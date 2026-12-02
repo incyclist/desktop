@@ -37,6 +37,7 @@
   },
   "dependencies": {
     "@serialport/bindings-cpp": "^13.0.1",
+    "@homebridge/dbus-native": "^0.7.9",
     "@stoprocent/noble": "^1.19.1",
     "axios": "^1.21.1",
     "bonjour-service": "^1.4.4",

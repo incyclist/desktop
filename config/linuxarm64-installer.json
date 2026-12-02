@@ -1,7 +1,7 @@
 {
     "beforePack": "scripts/update-web-bundle.js",
     "toolsets": {
-        "appimage": "1.0.2"
+        "appimage": "1.0.3"
     },
     "publish": {
         "provider": "generic",

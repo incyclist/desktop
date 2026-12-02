@@ -13,8 +13,6 @@ target/
 dist/
 build/
 out/
-test-results/
-playwright-report/
 
 src/package-lock.json
 src/node_modules/

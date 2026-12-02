@@ -5,9 +5,7 @@ This is maintainer-facing reference for the GitHub Actions build workflows in
 is needed to build or contribute to the app day to day, it's only relevant
 when you're touching release infrastructure or renewing a certificate.
 
-Covers: `linux-build.yml`, `mac-build.yml`, `win-build.yml`. (`apptest.yaml`
-runs Playwright e2e tests and isn't part of the release pipeline — see the
-main `CLAUDE.md` note that those tests aren't part of the regular workflow.)
+Covers: `linux-build.yml`, `mac-build.yml`, `win-build.yml`.
 
 ## Common shape
 

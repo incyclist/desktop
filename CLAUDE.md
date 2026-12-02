@@ -15,7 +15,7 @@ This is the Electron main-process shell for the Incyclist app. It loads the `web
 | `npm run make-windows-dist` | Build Windows installer |
 | `npm run make-mac-dist` | Build macOS distribution |
 
-Integration tests (`npm run test:integration`) and Playwright e2e tests (`npm run app-test`) are not maintained as part of the regular workflow — leave them alone.
+Integration tests (`npm run test:integration`) are not maintained as part of the regular workflow — leave them alone. There are no Playwright e2e tests (removed: too unreliable on CI runners).
 
 ## Development Workflow
 
@@ -226,7 +226,7 @@ spec.registerFeatures(['myfeature', 'myfeature-v2'])
 - Mock native dependencies (hardware, file system) and test the business logic of the feature methods
 - New features must have good unit test coverage
 - Do not write tests that cover IPC routing (`ipcHandle`/`ipcCall` wiring) — that layer is assumed correct
-- Integration tests (`npm run test:integration`) and Playwright e2e tests (`npm run app-test`) are not part of the regular development workflow
+- Integration tests (`npm run test:integration`) are not part of the regular development workflow
 
 ## WebBLE device blacklist and known device names
 

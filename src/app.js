@@ -10,7 +10,7 @@ const AutoUpdate = require('./modules/AutoUpdate')
 const {initFeaturesApp} = require('./features');
 const SecretsFeature = require('./features/secrets/feature');
 const AppSettings  = require('./features/AppSettings');
-const { restLogFilter, fileLogFilter } = require('./utils/logging');
+const { restLogFilter, fileLogFilter, resolveLogUrl } = require('./utils/logging');
 const { withPathScrubbing } = require('./utils/scrub');
 
 const { version,name} = require('../package.json');
@@ -313,10 +313,9 @@ class IncyclistApp
         if ( this.settings.logRest!==undefined) 
             logSettings = JSON.parse(JSON.stringify((this.settings.logRest)));
 
-        if (logSettings.url)
-            return logSettings.url
+        const url = logSettings.url || AppSettings.DEFAULT_SETTINGS.logRest.url;
 
-        return AppSettings.DEFAULT_SETTINGS.logRest.url;
+        return resolveLogUrl(url, this.settings);
     }
 
     initRestLogging() {

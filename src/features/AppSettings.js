@@ -6,16 +6,9 @@ const path = require('path')
 const os = require('os');
 const fs = require('fs')
 const { getRealCPUArchitecture } = require('../utils/architecture.js')
-const { PROD_LOG_SERVER_URL } = require('../utils/logging.js')
+const { getCustomDomain } = require('../utils/backend.js')
 
 const SAVE_INTERVAL = 3000;
-const DEFAULT_LOG_SERVER_URL = process.env.ENVIRONMENT=='dev' ? 'https://localhost:5000/api/v1/log' : PROD_LOG_SERVER_URL;
-const DEFAULT_SETTINGS = {
-    logRest: {
-        url: DEFAULT_LOG_SERVER_URL,
-        cacheDir: os.tmpdir()
-    }
-}
 
 
 const getAppInfo = () => {
@@ -156,9 +149,20 @@ class AppSettings {
 
     }
 
+    // the settings file used without a custom backend domain
+    static getRootSettingsFileName(environment = process.env.ENVIRONMENT) {
+        const configured = process.env.SETTINGS_FILE || process.env.CONFIG_FILE
+        if (configured)
+            return configured
+
+        const baseDir = environment==='dev' ? path.join(__dirname,'../../..') : getAppDirectory()
+        return path.join(baseDir,'settings.json')
+    }
+
     getUuidFilename() {
         try {
-            const baseDir =  this.environment==='dev'  ? path.join(__dirname,'../.settings') : getAppDirectory();
+            const useSourceDir = this.environment==='dev' && !getCustomDomain()
+            const baseDir =  useSourceDir ? path.join(__dirname,'../.settings') : getAppDirectory();
             return   path.join(baseDir,'uuid')
     
         }
@@ -202,20 +206,12 @@ class AppSettings {
     }
     
     getSettingsFileName() {
-
-        if (process.env.SETTINGS_FILE) {
-            return process.env.SETTINGS_FILE
-            
-        }
-        if (process.env.CONFIG_FILE) {
-            return process.env.CONFIG_FILE
-            
-        }
-
         try {
-            const baseDir =  this.environment==='dev'  ? path.join(__dirname,'../../..') : getAppDirectory();
-            return   path.join(baseDir,'settings.json')
-    
+            // a custom backend domain always uses the settings of its own profile
+            if (getCustomDomain())
+                return path.join(getAppDirectory(),'settings.json')
+
+            return AppSettings.getRootSettingsFileName(this.environment)
         }
         catch (err) {
             this.logger.logEvent({message:'getSettingsFileName Exception',error:err.message, stack:err.stack})
@@ -644,8 +640,5 @@ class AppSettings {
    
         
 }
-
-AppSettings.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
-
 
 module.exports = AppSettings

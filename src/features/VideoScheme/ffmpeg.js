@@ -7,12 +7,9 @@ const path = require('path')
 const {EventLogger} = require( 'gd-eventlog');
 const {getAppDirectory,checkDir} = require('../../utils');
 
-const DEFAULT_UPDATE_SERVER_URL_DEV  = 'http://localhost:4000';
-const DEFAULT_UPDATE_SERVER_URL_PROD = 'https://updates.incyclist.com';
-const DEFAULT_UPDATE_SERVER_URL = process.env.ENVIRONMENT=='dev' ? DEFAULT_UPDATE_SERVER_URL_DEV : DEFAULT_UPDATE_SERVER_URL_PROD;
+const {getServiceUrl} = require('../../utils/backend');
 
-const server = DEFAULT_UPDATE_SERVER_URL;
-const info = `${server}/ffmpeg/info`
+const getServer = () => getServiceUrl('ffmpeg', AppSettings.getInstance().settings)
 
 class FFMpegSupport {
     static _instance = null;
@@ -46,7 +43,7 @@ class FFMpegSupport {
         const currentVersion = this.settings.version;
         const activity = currentVersion ? 'update' : 'version'
         this.logger.logEvent({message:`checking for ffmpeg ${activity}`})
-        axios.get(info)
+        axios.get(`${getServer()}/ffmpeg/info`)
             .then((response)=>{
                 const newVersion = response.data.release;
                 
@@ -81,7 +78,7 @@ class FFMpegSupport {
         return new Promise( (resolve,reject) => {
             const platform = os.platform();
             const arch = os.arch();
-            const downloadUrl = `${server}/ffmpeg/download/${platform}/${arch}`
+            const downloadUrl = `${getServer()}/ffmpeg/download/${platform}/${arch}`
             
             const defaultName = platform==='win32' ? 'ffmpeg.exe' : 'ffmpeg';
     

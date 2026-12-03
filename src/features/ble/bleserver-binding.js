@@ -11,14 +11,10 @@ const path = require('node:path')
 const fs = require('node:fs')
 const axios = require('axios');
 const {checkDir} = require('../../utils')
-const DEFAULT_UPDATE_SERVER_URL_DEV  = 'http://localhost:4000';
-const DEFAULT_UPDATE_SERVER_URL_PROD = 'https://updates.incyclist.com';
-const DEFAULT_UPDATE_SERVER_URL = process.env.ENVIRONMENT=='dev' ? DEFAULT_UPDATE_SERVER_URL_DEV : DEFAULT_UPDATE_SERVER_URL_PROD;
+const {getServiceUrl} = require('../../utils/backend')
+const AppSettings = require('../AppSettings')
 const { app } = require('electron');
 const { isArrayBuffer } = require('util/types');
-
-
-const server = DEFAULT_UPDATE_SERVER_URL;
 
 // advertisement data type "manufacturer specific data"
 const MANUFACTURER_DATA_TYPE = 255;
@@ -151,6 +147,7 @@ class WinrtBindings extends events.EventEmitter {
         return new Promise( (resolve,reject) => {
             this.updateBusy = true;
             const arch = os.arch();
+            const server = getServiceUrl('bleServer', AppSettings.getInstance().settings)
             const downloadUrl = `${server}/download/ble/${arch}/BLEServer.exe`           
             this.logEvent({message:'start downloading',url:downloadUrl});
     

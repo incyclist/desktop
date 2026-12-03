@@ -26,6 +26,8 @@ class RestLogAdapter extends BaseAdapter {
         this.url = opts.url
         this.headers = opts.headers
         this.cacheDir = opts.cacheDir
+        if (opts.keepFailedLogs===false)
+            this.discardFailedLogs = true
         if (opts.sendInterval!==undefined)
             this.sendInterval = opts.sendInterval*1000; 
         else 
@@ -139,12 +141,12 @@ class RestLogAdapter extends BaseAdapter {
 
                     if ( err.response !==undefined) {
                         this.logger.logEvent( {message:'could not send',events:fName,status:err.response.status,statusText:err.response.statusText})
-                        fs.writeFileSync( fName,JSON.stringify(events))
                     }
                     else {
                         this.logger.logEvent( {message:'could not send',events:fName,errno:err.errno,code:err.code})
-                        fs.writeFileSync( fName,JSON.stringify(events))
                     }
+                    if (!this.discardFailedLogs)
+                        fs.writeFileSync( fName,JSON.stringify(events))
 
                 }
                 catch {}

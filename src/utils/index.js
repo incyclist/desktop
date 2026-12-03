@@ -4,6 +4,7 @@ const {app} = require('electron');
 const {version,name} = require('../../package.json');
 
 const { randomUUID } = require('crypto');
+const { getCustomDomain } = require('./backend');
 
 const gnerateUUID = () => { return randomUUID() };
 
@@ -27,7 +28,10 @@ class AppInfo {
         appName = appName.charAt(0).toUpperCase()+appName.slice(1);
     
         let dir= path.join(app.getPath('appData'),'/'+appName);
-        if ( props.create || props.create===undefined) 
+        const domain = getCustomDomain()
+        if (domain)
+            dir = path.join(dir,'profiles',domain.replace(':','_'))
+        if( props.create || props.create===undefined) 
             checkDir(dir);
         return dir;
     }

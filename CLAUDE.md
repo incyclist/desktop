@@ -22,6 +22,22 @@ Integration tests (`npm run test:integration`) are not maintained as part of the
 - After any code change: run `npm test`
 - To verify Electron-feature bindings (dialog boxes, OS interactions): run `npm run dev` — no additional setup needed, `settings.json` controls where the renderer bundle comes from
 
+## Backend domain
+
+Developers can run the app against their own backend, with the `DOMAIN` setting or for one run with
+`--backend-domain=example.org` (`npm run dev -- --backend-domain=example.org`).
+
+- **Never add a hard coded backend URL.** Add the service to `src/utils/backend.js` and use `getServiceUrl()`.
+  With a custom domain nothing may fall back to incyclist.com: a missing service fails, and the caller copes.
+- Services are expected at `https://<name>.<domain>`: `updates` (UI bundle, app, ffmpeg, BLE server, Maps loader),
+  `dlws` (secrets, routes, workouts, rides), `auth`, `analytics` and `overpass`.
+- A single service can be pointed elsewhere with a setting: `updateServerUrl`, `FFMPEG_SERVER_URL`,
+  `BLE_SERVER_URL`, `SECRET_SERVER_URL`, `oauthUrl`, `logRest.url`.
+- Each custom domain has its own profile, `<app directory>/profiles/<domain>`, with its own settings, tokens and
+  cached secrets. It starts empty: put overrides (and `pageUrl`) into the `settings.json` of the profile.
+- Secrets the secrets server does not provide are taken from environment variables or from a `secrets.json`
+  in the profile folder. The MQTT broker is one of these secrets (`MQ_BROKER`).
+
 ## Language
 
 **JavaScript only.** Do not introduce TypeScript files. TypeScript migration is a future task that requires its own build infrastructure (tsconfig, compile step, ts-jest). Until that task is started, all new code must be `.js`.

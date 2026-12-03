@@ -8,12 +8,12 @@ const Feature = require('../base')
 const { ipcHandleSync, ipcCallSync } = require('../utils/index.js')
 
 const AppSettings = require('../AppSettings');
+const { getCustomDomain, getServiceUrl } = require('../../utils/backend');
 
 const TTL_DAYS = 30;
 const RETRY_INTERVAL_MS = 60 * 1000;
 const STATUS_TIMEOUT_MS = 3000;
 const PROVISION_TIMEOUT_MS = 5000;
-const DEFAULT_SECRETS_BASE_URL = 'https://dlws.incyclist.com';
 
 class SecretsFeature extends Feature {
     static _instance;
@@ -39,23 +39,31 @@ class SecretsFeature extends Feature {
     }
 
     _getBaseUrl() {
-        const fromSettings = AppSettings.getInstance().settings?.SECRET_SERVER_URL;
-        return fromSettings ?? process.env.SECRETS_BASE_URL ?? DEFAULT_SECRETS_BASE_URL;
+        return getServiceUrl('secrets', AppSettings.getInstance().settings);
+    }
+
+    // Development builds read local secrets only. A custom backend asks its own secrets server
+    // in every build, so that the local secrets of the Incyclist backend are never used for it.
+    _usesLocalSecretsOnly() {
+        return !this._isProd() && !getCustomDomain();
     }
 
     getSecret(key) {
+        // a custom backend may not provide (all) secrets, the developer can supply them locally
+        if (getCustomDomain())
+            return this.currentSecrets?.[key] || this._getDevSecret(key) || '';
         if (!this._isProd())
             return this._getDevSecret(key);
         return this.currentSecrets ? (this.currentSecrets[key] ?? '') : '';
     }
 
     getStatus() {
-        if (!this._isProd()) return 'ok';
+        if (this._usesLocalSecretsOnly()) return 'ok';
         return this.currentStatus;
     }
 
     async init({ timeout = 5000 } = {}) {
-        if (!this._isProd()) {
+        if (this._usesLocalSecretsOnly()) {
             this.logger.logEvent({ message: 'skipping secret update', reason: 'non-prod build' });
             this._logDevSecretsSource();
             return 'ok';
@@ -261,6 +269,8 @@ class SecretsFeature extends Feature {
     }
 
     _getDevSecretsPath() {
+        if (getCustomDomain())
+            return path.join(app.getPath('userData'), 'secrets.json');
         return path.join(__dirname, '../../secrets.json');
     }
 

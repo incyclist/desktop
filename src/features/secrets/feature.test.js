@@ -21,6 +21,7 @@ jest.mock('../AppSettings', () => ({
 const { safeStorage, net } = require('electron')
 const AppSettings = require('../AppSettings')
 const SecretsFeature = require('./feature')
+const { setCustomDomain } = require('../../utils/backend')
 
 describe('SecretsFeature', () => {
     let feature
@@ -125,6 +126,46 @@ describe('SecretsFeature', () => {
 
         test('prod, no secrets loaded -> empty string', () => {
             expect(feature.getSecret('MQ_BROKER')).toBe('')
+        })
+    })
+
+    describe('custom backend domain', () => {
+        beforeEach(() => {
+            setCustomDomain('example.org')
+            feature._startRetry = jest.fn()
+        })
+
+        afterEach(() => {
+            setCustomDomain(undefined)
+            delete process.env.TEST_SECRET
+        })
+
+        test('asks the secrets server of that domain, also in a development build', async () => {
+            process.env.ENVIRONMENT = 'dev'
+            feature._fetchWithTimeout = jest.fn(async () => ({ ok: false, status: 404, data: null }))
+
+            const status = await feature.init({ timeout: 20 })
+
+            expect(status).toBe('missing')
+            expect(feature._fetchWithTimeout.mock.calls[0][0]).toBe('https://dlws.example.org/api/v1/secrets/desktop')
+        })
+
+        test('falls back to locally supplied secrets', () => {
+            process.env.TEST_SECRET = 'local'
+
+            expect(feature.getSecret('TEST_SECRET')).toBe('local')
+            expect(feature.getSecret('UNKNOWN_TEST_SECRET')).toBe('')
+        })
+
+        test('prefers the secrets of the server', () => {
+            process.env.TEST_SECRET = 'local'
+            feature.currentSecrets = { TEST_SECRET: 'server' }
+
+            expect(feature.getSecret('TEST_SECRET')).toBe('server')
+        })
+
+        test('looks for secrets.json in the profile, not next to the app', () => {
+            expect(feature._getDevSecretsPath().replaceAll('\\', '/')).toBe('/tmp/userData/secrets.json')
         })
     })
 })

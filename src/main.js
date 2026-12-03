@@ -1,4 +1,16 @@
 /* istanbul ignore file */
+const { app: electronApp } = require('electron')
+
+// has to happen before app.js is loaded, so that all app data ends up in the right profile
+try {
+    require('./utils/profile').setupProfile()
+}
+catch (err) {
+    console.error(err.message)
+    electronApp.exit(1)
+    process.exit(1)
+}
+
 const Incyclist = require('./app.js')
 
 function isSquirrelBusy() {

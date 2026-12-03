@@ -12,6 +12,7 @@ const SecretsFeature = require('./features/secrets/feature');
 const AppSettings  = require('./features/AppSettings');
 const { restLogFilter, fileLogFilter, resolveLogUrl } = require('./utils/logging');
 const { withPathScrubbing } = require('./utils/scrub');
+const { getCustomDomain, getServiceUrl } = require('./utils/backend');
 
 const { version,name} = require('../package.json');
 const WindowManager = require('./web/manager');
@@ -133,7 +134,8 @@ class IncyclistApp
         this.initElectronHandlers()            
 
         this.settings = AppSettings.getInstance().loadSettings({lazy:true,isInitial:true});
-        this.initUser();        
+        this.initUser();
+        this.initBackendDomain();
         axios.defaults.headers.common = { "X-uuid":this.settings.uuid,"X-arch":os.arch(), "X-platform":os.platform(), "user-agent": `${name}/${version} (${os.platform()};${os.arch()};${os.release()})`};
 
         this.initRestLogging()
@@ -308,14 +310,17 @@ class IncyclistApp
     }
 
     getLoggingUrl() {
-        let logSettings  = {}
+        return resolveLogUrl(getServiceUrl('logs', this.settings), this.settings);
+    }
 
-        if ( this.settings.logRest!==undefined) 
-            logSettings = JSON.parse(JSON.stringify((this.settings.logRest)));
+    // The profile of a custom backend domain records that domain, as the UI reads it from the settings
+    initBackendDomain() {
+        const domain = getCustomDomain()
+        if (!domain)
+            return
 
-        const url = logSettings.url || AppSettings.DEFAULT_SETTINGS.logRest.url;
-
-        return resolveLogUrl(url, this.settings);
+        AppSettings.getInstance().updateSettings({DOMAIN:domain})
+        this.logger.logEvent({message:'using custom backend', domain})
     }
 
     initRestLogging() {
@@ -326,6 +331,9 @@ class IncyclistApp
                 if ( this.settings.logRest!==undefined) 
                     settings = JSON.parse(JSON.stringify((this.settings.logRest)));
                 settings.url = this.getLoggingUrl()
+                // a custom backend may have no log server, which must not fill up the temp folder
+                if (getCustomDomain())
+                    settings.keepFailedLogs = false
                 // only the REST adapter leaves the user's PC, console and file logs stay local
                 this.restAdapter = withPathScrubbing(new RestLogAdapter(settings));
                 this.logger.logEvent({message:'REST logging initialized',settings})

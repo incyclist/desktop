@@ -11,16 +11,13 @@ const {sleep} = require('../../utils/sleep')
 const EventEmitter = require("events");
 const UpdaterFactory = require("./binding/factory");
 const { AppInfo, checkDir } = require("../../utils");
+const { getServiceUrl } = require("../../utils/backend");
 
 
 const TIMEOUT_WEB_CHECK = 1500
 const TIMEOUT_WEB_DOWNLOAD = 5000
 const TIMEOUT_APP_CHECK = 3000
 
-
-const DEFAULT_UPDATE_SERVER_URL_DEV  = 'http://localhost:4000';
-const DEFAULT_UPDATE_SERVER_URL_PROD = 'https://updates.incyclist.com';
-const DEFAULT_UPDATE_SERVER_URL = process.env.UPDATE_SERVER_URL || (process.env.ENVIRONMENT=='dev' ? DEFAULT_UPDATE_SERVER_URL_DEV : DEFAULT_UPDATE_SERVER_URL_PROD);
 
 class AutoUpdate extends EventEmitter {
 
@@ -33,7 +30,7 @@ class AutoUpdate extends EventEmitter {
         this.settings = app.settings;
         this.loadingWindow = props.loadingWindow
         this.skipRequested = false;
-        const server = this.settings.updateServerUrl || DEFAULT_UPDATE_SERVER_URL;
+        const server = getServiceUrl('updates', this.settings);
         this.autoUpdater = UpdaterFactory.create(server,this.logger)
 
     }
@@ -160,7 +157,7 @@ class AutoUpdate extends EventEmitter {
         if ( this.settings.pageUrl!==undefined )  
             return { available:false }
 
-        let updateServerUrl = this.settings.updateServerUrl || DEFAULT_UPDATE_SERVER_URL;
+        let updateServerUrl = getServiceUrl('updates', this.settings);
         let url = `${updateServerUrl}/api/v1/apps/${this.app.getName()}/${this.app.getVersion()}?uuid=${this.settings.uuid}`
         this.logger.logEvent({message:'react update request',url});
 
@@ -370,7 +367,7 @@ class AutoUpdate extends EventEmitter {
       
 
         let targetVersion = data.reactVersion;
-        let updateServerUrl = this.settings.updateServerUrl || DEFAULT_UPDATE_SERVER_URL;
+        let updateServerUrl = getServiceUrl('updates', this.settings);
         let url = `${updateServerUrl}/download/react/${this.app.getName()}-${targetVersion}.zip`
         this.logger.logEvent({message:'react download request',url})
         

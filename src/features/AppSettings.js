@@ -6,9 +6,10 @@ const path = require('path')
 const os = require('os');
 const fs = require('fs')
 const { getRealCPUArchitecture } = require('../utils/architecture.js')
+const { PROD_LOG_SERVER_URL } = require('../utils/logging.js')
 
 const SAVE_INTERVAL = 3000;
-const DEFAULT_LOG_SERVER_URL = process.env.ENVIRONMENT=='dev' ? 'https://localhost:5000/api/v1/log' :'https://analytics.incyclist.com/api/v1/log';
+const DEFAULT_LOG_SERVER_URL = process.env.ENVIRONMENT=='dev' ? 'https://localhost:5000/api/v1/log' : PROD_LOG_SERVER_URL;
 const DEFAULT_SETTINGS = {
     logRest: {
         url: DEFAULT_LOG_SERVER_URL,

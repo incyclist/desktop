@@ -121,7 +121,7 @@ const verifyAddress = (address)=>{
         address = prevAddress
     }
     if (address.includes(':'))
-        address = address.split(':').join('')
+        address = address.replaceAll(':','')
 
     prevAddress = address
     return address

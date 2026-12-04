@@ -31,6 +31,10 @@ class NobleIpcBinding extends events.EventEmitter {
         });
     }
 
+    logError(fn,err) {
+        console.log(`BLE ${fn} failed`, err?.message ?? err)
+    }
+
     setApi(api) { 
         this.api = api;
     }
@@ -176,10 +180,10 @@ class NobleIpcBinding extends events.EventEmitter {
                 c.off = (event, callback) => { c.emitter.off(event, callback) }
                 c.removeAllListeners = (event) => { c.emitter.removeAllListeners(event) }
                 c.once = (event, callback) => { c.emitter.once(event, callback) }
-                c.subscribe = (callback) => { this.subscribe(peripheral,c,callback) }
-                c.unsubscribe = (callback) => { this.unsubscribe(peripheral,c,callback) }
-                c.read = (callback) => { this.read(peripheral,c,callback)}
-                c.write = (data, withoutResponse, callback) => { this.write(peripheral,c,data,withoutResponse,callback)}
+                c.subscribe = (callback) => { this.subscribe(peripheral,c,callback)?.catch( err => this.logError('subscribe',err)) }
+                c.unsubscribe = (callback) => { this.unsubscribe(peripheral,c,callback)?.catch( err => this.logError('unsubscribe',err)) }
+                c.read = (callback) => { this.read(peripheral,c,callback)?.catch( err => this.logError('read',err)) }
+                c.write = (data, withoutResponse, callback) => { this.write(peripheral,c,data,withoutResponse,callback)?.catch( err => this.logError('write',err)) }
 
             })
         }
@@ -232,7 +236,7 @@ class NobleIpcBinding extends events.EventEmitter {
                 }
                 peripheral.disconnectAsync = () => {
                     return new Promise ( (done)=> { 
-                        this.disconnectDevice(peripheral,done) 
+                        this.disconnectDevice(peripheral,done)?.catch( err => this.logError('disconnect',err))
                     })
                 }
 

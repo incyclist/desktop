@@ -24,7 +24,7 @@ const uuid = (s) => {
     if (s) {
         if (s.includes('-')) {
             const parts = s.split('-')
-            const uuidNo = parseInt('0x'+parts[0])
+            const uuidNo = Number.parseInt('0x'+parts[0])
             return uuidNo.toString(16)
         }
         return s;
@@ -116,7 +116,7 @@ class WinrtBindings extends events.EventEmitter {
             return undefined;
 
         let fileName =  headers['content-disposition'].split('filename=')[1];
-        fileName = fileName.replace(/\"/g, '')
+        fileName = fileName.replaceAll('"', '')
         return fileName
     }
 
@@ -782,7 +782,7 @@ class WinrtBindings extends events.EventEmitter {
         const address =   message.bluetoothAddress;
 
         let uuid = address
-        uuid = uuid.replace(/:/g, '')
+        uuid = uuid.replaceAll(':', '')
 
         const existing = this.advertisements[address]??{}
 

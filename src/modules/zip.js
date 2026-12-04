@@ -37,7 +37,7 @@ class ZipData {
     }
 
     _extract(exportTo) {
-        return new Promise ( async (resolve,reject) => {
+        return new Promise ( (resolve,reject) => {
             this.callbacks = {resolve,reject};
 
             yauzl.fromBuffer( this.data,{lazyEntries: true},(err, zipfile) => {

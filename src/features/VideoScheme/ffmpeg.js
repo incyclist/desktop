@@ -48,7 +48,9 @@ class FFMpegSupport {
                 const newVersion = response.data.release;
                 
                 if ( newVersion && (currentVersion===undefined || (currentVersion!==newVersion && currentVersion<newVersion) ) ){
-                    this.download(newVersion)
+                    this.download(newVersion)?.catch( err => {
+                        this.logger.logEvent({message:'ffmpeg download error', error:err?.message})
+                    })
                 }
                 else {
                     this.logger.logEvent({message:'no update available'});
@@ -66,7 +68,7 @@ class FFMpegSupport {
             return undefined;
 
         let fileName =  headers['content-disposition'].split('filename=')[1];
-        fileName = fileName.replace(/\"/g, '')
+        fileName = fileName.replaceAll('"', '')
         return fileName
     }
 

@@ -223,11 +223,11 @@ describe( 'AutoUpdate',()=> {
             a.downloadWebBundle = jest.fn()
         })
 
-        test.each(['0.6','26.11.14','26.11.14-rc.1','1.0.0+5','beta'])('accepts %s',(reactVersion)=>{
+        test.each(['26.11.14','0.6.0','26.1.31-beta.1','26.12.0-test','alpha','beta','debug','latest','snapshot','test'])('accepts %s',(reactVersion)=>{
             expect(a.hasValidWebVersion({reactVersion})).toBe(true)
         })
 
-        test.each([undefined,null,1,'','..','../..','1.0/../../x','1.0\\..\\x','1.0?x=1','1.0#x','1.0%2f'])('rejects %s',(reactVersion)=>{
+        test.each([undefined,null,1,'','..','../..','0.6','26.04.1','26.11.14-rc.1','1.0.0+5','nightly','BETA','1.2','1.2.3.4','1.2.3-','1.2.3-beta.','1.2.3-beta.x','1.2.3-beta.1.2','1.2.3-beta-1','1.0/../../x','1.0\\..\\x','1.0?x=1','1.0#x','1.0%2f'])('rejects %s',(reactVersion)=>{
             expect(a.hasValidWebVersion({reactVersion})).toBe(false)
         })
 

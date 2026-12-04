@@ -19,8 +19,50 @@ const TIMEOUT_WEB_DOWNLOAD = 5000
 const TIMEOUT_APP_CHECK = 3000
 
 // The web bundle version is sent by the update server and becomes part of a folder name and a URL,
-// so it must not contain path separators or other special characters
-const VALID_WEB_VERSION = /^[A-Za-z0-9][\w.+-]*$/
+// so only one of these labels or a semantic version is accepted
+const WEB_VERSION_LABELS = ['alpha','beta','debug','latest','snapshot','test']
+const VERSION_NUMBER = /^(0|[1-9]\d{0,8})$/
+
+const findLabel = (value) => WEB_VERSION_LABELS.find( label => label===value)
+
+// `count` dot separated numbers
+const parseNumbers = (value,count) => {
+    const parts = value.split('.')
+    if (parts.length!==count || !parts.every( part => VERSION_NUMBER.test(part)))
+        return
+    return parts.map(Number).join('.')
+}
+
+// label or label.number
+const parsePreRelease = (value) => {
+    const [name,...rest] = value.split('.')
+    const label = findLabel(name)
+    if (!label || rest.length===0)
+        return label
+
+    const number = parseNumbers(rest.join('.'),1)
+    return number===undefined ? undefined : `${label}.${number}`
+}
+
+// Returns the version rebuilt from known labels and numbers, so that no received text is passed on,
+// or undefined if the version is not valid. Accepted are the labels and MAJOR.MINOR.PATCH,
+// optionally followed by -label or -label.number
+const getSafeWebVersion = (version) => {
+    if (typeof version!=='string')
+        return
+
+    const label = findLabel(version)
+    if (label)
+        return label
+
+    const [core,...rest] = version.split('-')
+    const numbers = parseNumbers(core,3)
+    if (numbers===undefined || rest.length===0)
+        return numbers
+
+    const preRelease = parsePreRelease(rest.join('-'))
+    return preRelease===undefined ? undefined : `${numbers}-${preRelease}`
+}
 
 
 class AutoUpdate extends EventEmitter {
@@ -212,7 +254,7 @@ class AutoUpdate extends EventEmitter {
         if (version===undefined)
             return false
 
-        const valid = typeof version==='string' && VALID_WEB_VERSION.test(version)
+        const valid = getSafeWebVersion(version)!==undefined
         if (!valid)
             this.logger.logEvent({message:'web bundle update ignored',reason:'invalid version',version})
         return valid
@@ -350,8 +392,7 @@ class AutoUpdate extends EventEmitter {
         const appDir = AppInfo.getInstance().getAppDirectory()
 
         try {
-            // basename: the version comes from the update server and must never leave the app directory
-            const folder = `incyclist-${path.basename(version)}`
+            const folder = `incyclist-${getSafeWebVersion(version)}`
             let tmpPath = path.join(appDir,folder)
             if (fs.existsSync(tmpPath))
                 tmpPath = path.join(appDir,`${folder}-${Date.now()}`)
@@ -383,9 +424,9 @@ class AutoUpdate extends EventEmitter {
     async downloadWebBundle(data) {
       
 
-        let targetVersion = data.reactVersion;
+        let targetVersion = getSafeWebVersion(data.reactVersion);
         let updateServerUrl = getServiceUrl('updates', this.settings);
-        let url = `${updateServerUrl}/download/react/${this.app.getName()}-${encodeURIComponent(targetVersion)}.zip`
+        let url = `${updateServerUrl}/download/react/${this.app.getName()}-${targetVersion}.zip`
         this.logger.logEvent({message:'react download request',url})
         
         try {

@@ -19,8 +19,39 @@ const TIMEOUT_WEB_DOWNLOAD = 5000
 const TIMEOUT_APP_CHECK = 3000
 
 // The web bundle version is sent by the update server and becomes part of a folder name and a URL,
-// so it must not contain path separators or other special characters
-const VALID_WEB_VERSION = /^[A-Za-z0-9][\w.+-]*$/
+// so only one of these labels or a semantic version is accepted
+const WEB_VERSION_LABELS = ['alpha','beta','debug','latest','snapshot','test']
+// MAJOR.MINOR.PATCH, optionally followed by -label or -label.number
+const SEMVER = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})(?:-([a-z]+)(?:\.(0|[1-9]\d{0,8}))?)?$/
+
+const findLabel = (value) => WEB_VERSION_LABELS.find( label => label===value)
+
+// Returns the version rebuilt from known labels and numbers, so that no received text is passed on,
+// or undefined if the version is not valid
+const getSafeWebVersion = (version) => {
+    if (typeof version!=='string')
+        return
+
+    const label = findLabel(version)
+    if (label)
+        return label
+
+    const match = SEMVER.exec(version)
+    if (!match)
+        return
+
+    const [,major,minor,patch,preRelease,preReleaseNumber] = match
+    const core = [major,minor,patch].map(Number).join('.')
+    if (preRelease===undefined)
+        return core
+
+    const preReleaseLabel = findLabel(preRelease)
+    if (!preReleaseLabel)
+        return
+
+    const suffix = preReleaseNumber===undefined ? '' : `.${Number(preReleaseNumber)}`
+    return `${core}-${preReleaseLabel}${suffix}`
+}
 
 
 class AutoUpdate extends EventEmitter {
@@ -212,7 +243,7 @@ class AutoUpdate extends EventEmitter {
         if (version===undefined)
             return false
 
-        const valid = typeof version==='string' && VALID_WEB_VERSION.test(version)
+        const valid = getSafeWebVersion(version)!==undefined
         if (!valid)
             this.logger.logEvent({message:'web bundle update ignored',reason:'invalid version',version})
         return valid
@@ -231,7 +262,9 @@ class AutoUpdate extends EventEmitter {
         try {        
             this.processSettingsUpdate(data)
 
-            const tmpPath= props.tmpPath|| this.createTempDir()
+            const version = data.reactVersion
+            
+            const tmpPath= props.tmpPath|| this.createTempDir(version)
             const bundle = props.bundle || await this.downloadWebBundle(data)
 
             await this.unzip(bundle,tmpPath)           
@@ -266,7 +299,9 @@ class AutoUpdate extends EventEmitter {
         try {
             this.processSettingsUpdate(data)
 
-            const tmpPath= this.createTempDir()
+            const version = data.reactVersion
+
+            const tmpPath= this.createTempDir(version)
            
             let download = this.downloadWebBundle(data)
             const dlResult = await Promise.race( [
@@ -342,12 +377,14 @@ class AutoUpdate extends EventEmitter {
 
     }
 
-    // The folder name deliberately contains nothing that was received from the update server
-    createTempDir() {
+    createTempDir(version) {
         const appDir = AppInfo.getInstance().getAppDirectory()
 
         try {
-            const tmpPath = path.join(appDir,`incyclist-${Date.now()}`)
+            const folder = `incyclist-${getSafeWebVersion(version)}`
+            let tmpPath = path.join(appDir,folder)
+            if (fs.existsSync(tmpPath))
+                tmpPath = path.join(appDir,`${folder}-${Date.now()}`)
             checkDir(tmpPath)
             return tmpPath;
         }
@@ -376,14 +413,13 @@ class AutoUpdate extends EventEmitter {
     async downloadWebBundle(data) {
       
 
-        let targetVersion = data.reactVersion;
+        let targetVersion = getSafeWebVersion(data.reactVersion);
         let updateServerUrl = getServiceUrl('updates', this.settings);
-        let url = `${updateServerUrl}/download/react/${this.app.getName()}-${encodeURIComponent(targetVersion)}.zip`
+        let url = `${updateServerUrl}/download/react/${this.app.getName()}-${targetVersion}.zip`
         this.logger.logEvent({message:'react download request',url})
         
         try {
-            // the version is validated and encoded, the host comes from the app's own settings
-            const response = await axios.get(url,{headers:this.axiosHeaders, responseType: 'arraybuffer'}) // NOSONAR
+            const response = await axios.get(url,{headers:this.axiosHeaders, responseType: 'arraybuffer'})            
             this.logger.logEvent({message:'react download response',data:response.data.length,headers:response.headers})
             return response.data
         }

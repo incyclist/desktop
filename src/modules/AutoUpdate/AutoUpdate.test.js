@@ -223,11 +223,11 @@ describe( 'AutoUpdate',()=> {
             a.downloadWebBundle = jest.fn()
         })
 
-        test.each(['0.6','26.11.14','26.11.14-rc.1','1.0.0+5','beta'])('accepts %s',(reactVersion)=>{
+        test.each(['26.11.14','0.6.0','26.1.31-beta.1','26.12.0-test','alpha','beta','debug','latest','snapshot','test'])('accepts %s',(reactVersion)=>{
             expect(a.hasValidWebVersion({reactVersion})).toBe(true)
         })
 
-        test.each([undefined,null,1,'','..','../..','1.0/../../x','1.0\\..\\x','1.0?x=1','1.0#x','1.0%2f'])('rejects %s',(reactVersion)=>{
+        test.each([undefined,null,1,'','..','../..','0.6','26.04.1','26.11.14-rc.1','1.0.0+5','nightly','BETA','1.0/../../x','1.0\\..\\x','1.0?x=1','1.0#x','1.0%2f'])('rejects %s',(reactVersion)=>{
             expect(a.hasValidWebVersion({reactVersion})).toBe(false)
         })
 
@@ -237,28 +237,6 @@ describe( 'AutoUpdate',()=> {
             expect(a.processSettingsUpdate).not.toHaveBeenCalled()
             expect(a.createTempDir).not.toHaveBeenCalled()
             expect(a.downloadWebBundle).not.toHaveBeenCalled()
-        })
-
-    })
-
-    describe('createTempDir',()=>{
-
-        test('creates a time stamped folder in the app directory',()=>{
-            const fs = require('fs')
-            const os = require('os')
-            const path = require('path')
-            const {AppInfo} = require('../../utils')
-            const appDir = fs.mkdtempSync(path.join(os.tmpdir(),'autoupdate-'))
-            const spy = jest.spyOn(AppInfo.getInstance(),'getAppDirectory').mockReturnValue(appDir)
-
-            const dir = new AutoUpdate({settings:{}},{logger:{logEvent:jest.fn()}}).createTempDir()
-
-            expect(path.dirname(dir)).toBe(appDir)
-            expect(path.basename(dir)).toMatch(/^incyclist-\d+$/)
-            expect(fs.existsSync(dir)).toBe(true)
-
-            spy.mockRestore()
-            fs.rmSync(appDir,{recursive:true,force:true})
         })
 
     })

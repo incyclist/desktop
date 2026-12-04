@@ -227,7 +227,7 @@ describe( 'AutoUpdate',()=> {
             expect(a.hasValidWebVersion({reactVersion})).toBe(true)
         })
 
-        test.each([undefined,null,1,'','..','../..','0.6','26.04.1','26.11.14-rc.1','1.0.0+5','nightly','BETA','1.0/../../x','1.0\\..\\x','1.0?x=1','1.0#x','1.0%2f'])('rejects %s',(reactVersion)=>{
+        test.each([undefined,null,1,'','..','../..','0.6','26.04.1','26.11.14-rc.1','1.0.0+5','nightly','BETA','1.2','1.2.3.4','1.2.3-','1.2.3-beta.','1.2.3-beta.x','1.2.3-beta.1.2','1.2.3-beta-1','1.0/../../x','1.0\\..\\x','1.0?x=1','1.0#x','1.0%2f'])('rejects %s',(reactVersion)=>{
             expect(a.hasValidWebVersion({reactVersion})).toBe(false)
         })
 

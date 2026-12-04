@@ -350,9 +350,11 @@ class AutoUpdate extends EventEmitter {
         const appDir = AppInfo.getInstance().getAppDirectory()
 
         try {
-            let tmpPath = path.join(appDir,`./incyclist-${version}`)
+            // basename: the version comes from the update server and must never leave the app directory
+            const folder = `incyclist-${path.basename(version)}`
+            let tmpPath = path.join(appDir,folder)
             if (fs.existsSync(tmpPath))
-                tmpPath = path.join(appDir,`./incyclist-${version}-${Date.now()}`)
+                tmpPath = path.join(appDir,`${folder}-${Date.now()}`)
             checkDir(tmpPath)
             return tmpPath;
         }
@@ -383,7 +385,7 @@ class AutoUpdate extends EventEmitter {
 
         let targetVersion = data.reactVersion;
         let updateServerUrl = getServiceUrl('updates', this.settings);
-        let url = `${updateServerUrl}/download/react/${this.app.getName()}-${targetVersion}.zip`
+        let url = `${updateServerUrl}/download/react/${this.app.getName()}-${encodeURIComponent(targetVersion)}.zip`
         this.logger.logEvent({message:'react download request',url})
         
         try {

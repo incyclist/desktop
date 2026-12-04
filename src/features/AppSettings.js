@@ -347,13 +347,11 @@ class AppSettings {
             catch(err) {
                 
                 if (passErrors) {
-                    this.logger.logEvent({message:'JSON load error',error:err.message,str })
+                    this.logger.logEvent({message:'JSON load error',error:err.message })
                     return {jsonError:err}
                 }
-                throw error;
+                throw err;
             }
-
-            return res
         }
         catch (error) {
             this.logger.logEvent({message:'JSON load error',error:error.message})
@@ -377,7 +375,7 @@ class AppSettings {
         if ( this.state.iv)
             return;
         this.state.iv = setInterval( ()=>{
-            this.fileSync()
+            this.syncInBackground()
         }, SAVE_INTERVAL)
     }
 
@@ -388,7 +386,11 @@ class AppSettings {
             this.state.iv = undefined;
         }
         // write for a final time
-        this.fileSync();
+        this.syncInBackground();
+    }
+
+    syncInBackground() {
+        this.fileSync()?.catch( err => this.logger.logEvent({message:'error',fn:'fileSync',error:err.message}))
     }
 
     async saveJSON(data,fileName) {        

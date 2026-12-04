@@ -93,6 +93,10 @@ class AutoUpdate extends EventEmitter {
 
     }
 
+    logError(fn,err) {
+        this.logger.logEvent({message:'Error',fn,error:err?.message,stack:err?.stack})
+    }
+
     getAppTimeout() {
         return TIMEOUT_APP_CHECK
     }
@@ -113,6 +117,9 @@ class AutoUpdate extends EventEmitter {
                     if (check===null)
                         done({available:false})
     
+                }).catch( err => {
+                    this.logger.logEvent({message:'app update check failed',error:err.message})
+                    done({available:false})
                 })
     
             })
@@ -236,7 +243,7 @@ class AutoUpdate extends EventEmitter {
             if (res.promise) {
                 res.promise.then(final=> {
                     if (final.available) {
-                        this.updateWebForNextLaunch(final.data)
+                        this.updateWebForNextLaunch(final.data)?.catch( err => this.logError('updateWebForNextLaunch',err))
                     }    
                 })
             }
@@ -324,9 +331,8 @@ class AutoUpdate extends EventEmitter {
             if (dlResult.timeout) {
                 download.then(res => {
                     const {bundle} = res;
-                    this.updateWebForNextLaunch(data,{bundle,tmpPath})
-                    return
-                })
+                    return this.updateWebForNextLaunch(data,{bundle,tmpPath})
+                }).catch( err => this.logError('updateWebForNextLaunch',err))
                 return;
             }
             else if (dlResult.error) {

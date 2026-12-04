@@ -315,3 +315,31 @@ describe('AppSettings - getAppInfo (IPC handler)',()=> {
         expect(event.returnValue).toBeNull()
     })
 })
+
+describe('loadJSON error handling',()=>{
+
+    const createSettings = () => {
+        const settings = AppSettings.getInstance()
+        settings.logger = { log: jest.fn(), logEvent: jest.fn() }
+        settings.loadFile = jest.fn().mockReturnValue({json:{a:1}})
+        settings.merge = jest.fn( ()=>{ throw new Error('merge failed') })
+        return settings
+    }
+
+    test('returns the default and logs the original error',()=>{
+        const settings = createSettings()
+        const defValue = {b:2}
+
+        expect(settings.loadJSON('file.json',defValue)).toBe(defValue)
+        expect(settings.logger.logEvent).toHaveBeenCalledWith({message:'JSON load error',error:'merge failed'})
+    })
+
+    test('passes the error on if requested',()=>{
+        const settings = createSettings()
+
+        const res = settings.loadJSON('file.json',{},{passErrors:true})
+
+        expect(res.jsonError.message).toBe('merge failed')
+    })
+})
+

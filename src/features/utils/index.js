@@ -25,7 +25,7 @@ function getFileInfo ( urlStr, scheme='file') {
         }        
     }
 
-    const decodedUrl = (urlStr.startsWith('http')||scheme.startsWith==='http') ? decoded(urlStr): urlStr;
+    const decodedUrl = (urlStr.startsWith('http')||scheme.startsWith('http')) ? decoded(urlStr): urlStr;
 
     let pathInfo;
     try {
@@ -324,7 +324,5 @@ function getCpuInfo() {
 
 
 module.exports = {
-    getFileInfo, serveFile, ipcCall,ipcCallSync, ipcCallNoResponse, ipcHandle, ipcHandleSync, ipcHandleNoResponse, ipcRegisterBroadcast, ipcServe,ipcServeSync,ipcSendEvent, ipcResponse,isTrue,getCpuInfo,
-    isTrue   
-    
+    getFileInfo, serveFile, ipcCall,ipcCallSync, ipcCallNoResponse, ipcHandle, ipcHandleSync, ipcHandleNoResponse, ipcRegisterBroadcast, ipcServe,ipcServeSync,ipcSendEvent, ipcResponse,isTrue,getCpuInfo
 };

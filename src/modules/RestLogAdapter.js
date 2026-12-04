@@ -39,7 +39,7 @@ class RestLogAdapter extends BaseAdapter {
 
     startWorker(ms) {
         if (ms) {
-            return  setInterval( ()=>{this.send() },ms)
+            return  setInterval( ()=>{ this.send()?.catch( err => console.log(err.message, err.stack)) },ms)
         }
     }
 
@@ -53,7 +53,7 @@ class RestLogAdapter extends BaseAdapter {
         if ( this.iv!==undefined) {
             RestLogAdapter._clear(this.iv);
             this.iv = undefined;
-            this.send(true);
+            this.send(true)?.catch( err => console.log(err.message, err.stack));
         }
 
     }

@@ -13,7 +13,7 @@ class _Helper  {
 
                 socket.setTimeout(500,(e) =>{done=true;})
                 socket.on('timeout',()=>{ 
-                    reject('timeout'); 
+                    reject(new Error('timeout')); 
                     socket.removeAllListeners();
                     socket.destroy();
                 })
@@ -81,8 +81,8 @@ class _Helper  {
  *  @return {Promise< Array<string> >} hosts
  */
 
-function scan( port,props={timeout:DEFAULT_SCAN_TIMEOUT} ) {
-    return new Promise( async (resolve, reject) => {
+function scan( port,{timeout: maxDuration=DEFAULT_SCAN_TIMEOUT}={} ) {
+    return new Promise( (resolve, reject) => {
         if (!port)
             return reject( new Error('no port specified') )
         const helper = new _Helper();
@@ -94,10 +94,10 @@ function scan( port,props={timeout:DEFAULT_SCAN_TIMEOUT} ) {
         let completed = 0;
         let total = subnets.length*254;
         const start = Date.now();
-        const timeout = start+props.timeout;
+        const timeout = start+maxDuration;
 
-        subnets.forEach( async sn => {           
-            range.forEach( async j => {
+        subnets.forEach( sn => {           
+            range.forEach( j => {
                 const host = `${sn}.${j}`
                 helper.scanPort(host,port)
                     .then( r=> { 

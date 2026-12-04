@@ -57,7 +57,7 @@ function initFeaturesWeb( electron,ipcRenderer) {
     }
     electron.registerFeatures = (arr) => {
         if (!arr || !Array.isArray(arr))
-            throw Error('Illegal Arguments: arr must be an array')
+            throw new Error('Illegal Arguments: arr must be an array')
         arr.forEach ( f => electron.registerFeature(f))
     }
 

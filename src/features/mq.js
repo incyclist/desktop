@@ -38,8 +38,12 @@ class MessageQueueFeature extends Feature{
 
     isConnected() { return this.connected}
 
+    logError(fn,err) {
+        this.logger.logEvent({message:'error',fn,error:err?.message,stack:err?.stack})
+    }
+
     init() {
-        this.connect();
+        this.connect()?.catch( err => this.logError('connect',err))
         this.keepAlive()       
     }
 
@@ -53,7 +57,7 @@ class MessageQueueFeature extends Feature{
 
             const connected = await this.connect();
             if (connected) {
-                this.subscribe();
+                this.subscribe()?.catch( err => this.logError('subscribe',err))
             }
         },CONNECT_RETRY_INTERVAL)
 
@@ -236,7 +240,7 @@ class MessageQueueFeature extends Feature{
 
         if (this.isConnected()) {
             this.subscriptions.forEach( (t)=>{
-                this.subscribeTopic(t.topic)
+                this.subscribeTopic(t.topic)?.catch( err => this.logError('subscribeTopic',err))
             })    
         }
     }
@@ -256,7 +260,7 @@ class MessageQueueFeature extends Feature{
         if (!topicInfo) 
             this.subscriptions.push( {topic,event,callId,subscribed:false} );
 
-        this.subscribe();
+        this.subscribe()?.catch( err => this.logError('subscribe',err))
     }
     
     removeSubscription(event, callId, topic) {
@@ -272,7 +276,7 @@ class MessageQueueFeature extends Feature{
 
         this.unsubscribeTopic(topic).then( success => {
             ipcResponse(event.sender,'mq-unsubscribe',callId, success);
-        });
+        }).catch( err => this.logError('unsubscribeTopic',err));
     }
 
     doPublish(event, callId, topic,message) {
@@ -361,7 +365,7 @@ class MessageQueueFeature extends Feature{
     onDisconnect(packet)  {
         this.connected = false;
         this.logger.logEvent( {message:'mqtt connection disconnect request',packet, level:'debug'})
-        this.disconnect() // keep Alive will trigger reconnect
+        this.disconnect()?.catch( err => this.logError('disconnect',err)) // keep Alive will trigger reconnect
     }
 
     onOffline() {

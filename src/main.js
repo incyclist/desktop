@@ -26,9 +26,9 @@ else {
         const app = new Incyclist()
 
         app.checkSingleInstance(); // will terminate if app is already running
-        app.start();
+        app.start().catch( err => app.logError('start',err))
 
-    })
+    }).catch( err => console.error(err))
 }
 
 

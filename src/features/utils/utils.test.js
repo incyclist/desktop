@@ -63,4 +63,11 @@ describe('Features:utils',() => {
         })
 
     })
+
+    describe('getFileInfo with http scheme',()=>{
+        test('decodes an encoded URL that does not start with http',()=>{
+            const res = getFileInfo('video://server/my%20video.mp4','http')
+            expect(res.name).toBe('my video.mp4')
+        })
+    })
 })

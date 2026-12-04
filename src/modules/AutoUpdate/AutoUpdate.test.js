@@ -241,6 +241,28 @@ describe( 'AutoUpdate',()=> {
 
     })
 
+    describe('createTempDir',()=>{
+
+        test('creates a time stamped folder in the app directory',()=>{
+            const fs = require('fs')
+            const os = require('os')
+            const path = require('path')
+            const {AppInfo} = require('../../utils')
+            const appDir = fs.mkdtempSync(path.join(os.tmpdir(),'autoupdate-'))
+            const spy = jest.spyOn(AppInfo.getInstance(),'getAppDirectory').mockReturnValue(appDir)
+
+            const dir = new AutoUpdate({settings:{}},{logger:{logEvent:jest.fn()}}).createTempDir()
+
+            expect(path.dirname(dir)).toBe(appDir)
+            expect(path.basename(dir)).toMatch(/^incyclist-\d+$/)
+            expect(fs.existsSync(dir)).toBe(true)
+
+            spy.mockRestore()
+            fs.rmSync(appDir,{recursive:true,force:true})
+        })
+
+    })
+
     describe('updateAppForCurrentLaunch',()=>{
 
         let a;

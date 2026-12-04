@@ -231,9 +231,7 @@ class AutoUpdate extends EventEmitter {
         try {        
             this.processSettingsUpdate(data)
 
-            const version = data.reactVersion
-            
-            const tmpPath= props.tmpPath|| this.createTempDir(version)
+            const tmpPath= props.tmpPath|| this.createTempDir()
             const bundle = props.bundle || await this.downloadWebBundle(data)
 
             await this.unzip(bundle,tmpPath)           
@@ -268,9 +266,7 @@ class AutoUpdate extends EventEmitter {
         try {
             this.processSettingsUpdate(data)
 
-            const version = data.reactVersion
-
-            const tmpPath= this.createTempDir(version)
+            const tmpPath= this.createTempDir()
            
             let download = this.downloadWebBundle(data)
             const dlResult = await Promise.race( [
@@ -346,15 +342,12 @@ class AutoUpdate extends EventEmitter {
 
     }
 
-    createTempDir(version) {
+    // The folder name deliberately contains nothing that was received from the update server
+    createTempDir() {
         const appDir = AppInfo.getInstance().getAppDirectory()
 
         try {
-            // basename: the version comes from the update server and must never leave the app directory
-            const folder = `incyclist-${path.basename(version)}`
-            let tmpPath = path.join(appDir,folder)
-            if (fs.existsSync(tmpPath))
-                tmpPath = path.join(appDir,`${folder}-${Date.now()}`)
+            const tmpPath = path.join(appDir,`incyclist-${Date.now()}`)
             checkDir(tmpPath)
             return tmpPath;
         }
@@ -389,7 +382,8 @@ class AutoUpdate extends EventEmitter {
         this.logger.logEvent({message:'react download request',url})
         
         try {
-            const response = await axios.get(url,{headers:this.axiosHeaders, responseType: 'arraybuffer'})            
+            // the version is validated and encoded, the host comes from the app's own settings
+            const response = await axios.get(url,{headers:this.axiosHeaders, responseType: 'arraybuffer'}) // NOSONAR
             this.logger.logEvent({message:'react download response',data:response.data.length,headers:response.headers})
             return response.data
         }

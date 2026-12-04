@@ -188,7 +188,9 @@ class WebBleIpcBinding extends EventEmitter {
         // Probe previously-approved devices (getDevices needs no user gesture).
         // Warms the device-object cache so a later scan-loop approval of the same
         // physical device can skip the GATT probe.
-        this._discoverApprovedDevices()
+        this._discoverApprovedDevices().catch(err => {
+            this._log({ message: 'getDevices failed', error: err?.message })
+        })
     }
 
     async _discoverApprovedDevices() {

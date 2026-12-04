@@ -131,7 +131,9 @@ class TCPPortBinding {
     }
 
     onClose() {
-        this.close()
+        this.close().catch(err => {
+            this.logger.logEvent({ message: 'Port Error', fn: 'onClose', error: err.message })
+        })
     }
 
     async close() {
@@ -221,7 +223,9 @@ class TCPPortBinding {
                 }
             }
 
-            run()
+            run().catch(err => {
+                this.logger.logEvent({ message: 'Port Error', fn: 'write', error: err.message })
+            })
         })
 
         return this.writeOperation

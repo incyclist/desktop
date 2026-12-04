@@ -440,7 +440,7 @@ class IncyclistApp
 
         // Route through our own quit() rather than calling app.quit() directly, so
         // this shares the same re-entrancy guard and watchdog as every other quit path.
-        this.quit();
+        this.quit()?.catch( err => this.logger.logEvent({message:'quit Exception',error:err.message,stack:err.stack}) );
     }
 
 

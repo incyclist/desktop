@@ -18,6 +18,10 @@ const TIMEOUT_WEB_CHECK = 1500
 const TIMEOUT_WEB_DOWNLOAD = 5000
 const TIMEOUT_APP_CHECK = 3000
 
+// The web bundle version is sent by the update server and becomes part of a folder name and a URL,
+// so it must not contain path separators or other special characters
+const VALID_WEB_VERSION = /^[A-Za-z0-9][\w.+-]*$/
+
 
 class AutoUpdate extends EventEmitter {
 
@@ -203,8 +207,19 @@ class AutoUpdate extends EventEmitter {
         return res;
     }
 
+    hasValidWebVersion(data) {
+        const version = data?.reactVersion
+        if (version===undefined)
+            return false
+
+        const valid = typeof version==='string' && VALID_WEB_VERSION.test(version)
+        if (!valid)
+            this.logger.logEvent({message:'web bundle update ignored',reason:'invalid version',version})
+        return valid
+    }
+
     async updateWebForNextLaunch(data, props={}) {
-        if ( data?.reactVersion===undefined) {
+        if ( !this.hasValidWebVersion(data)) {
             return; 
         }
 
@@ -241,7 +256,7 @@ class AutoUpdate extends EventEmitter {
     }
 
     async updateWebForCurrentLaunch(data) {
-        if ( data?.reactVersion===undefined) {
+        if ( !this.hasValidWebVersion(data)) {
             return; 
         }
 

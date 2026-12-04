@@ -207,6 +207,40 @@ describe( 'AutoUpdate',()=> {
 
     })
 
+    describe('web bundle version',()=>{
+
+        let a;
+
+        beforeEach( ()=>{
+            const app = {
+                settings:{},
+                getName: ()=>'Incyclist',
+                getVersion: ()=>'1.0'
+            }
+            a = new AutoUpdate(app,{logger:{logEvent:jest.fn()}});
+            a.processSettingsUpdate = jest.fn()
+            a.createTempDir = jest.fn()
+            a.downloadWebBundle = jest.fn()
+        })
+
+        test.each(['0.6','26.11.14','26.11.14-rc.1','1.0.0+5','beta'])('accepts %s',(reactVersion)=>{
+            expect(a.hasValidWebVersion({reactVersion})).toBe(true)
+        })
+
+        test.each([undefined,null,1,'','..','../..','1.0/../../x','1.0\\..\\x','1.0?x=1','1.0#x','1.0%2f'])('rejects %s',(reactVersion)=>{
+            expect(a.hasValidWebVersion({reactVersion})).toBe(false)
+        })
+
+        test.each(['updateWebForCurrentLaunch','updateWebForNextLaunch'])('%s ignores an update with an invalid version',async (method)=>{
+            await a[method]({reactVersion:'1.0/../../x', setting:{test:1}})
+
+            expect(a.processSettingsUpdate).not.toHaveBeenCalled()
+            expect(a.createTempDir).not.toHaveBeenCalled()
+            expect(a.downloadWebBundle).not.toHaveBeenCalled()
+        })
+
+    })
+
     describe('updateAppForCurrentLaunch',()=>{
 
         let a;

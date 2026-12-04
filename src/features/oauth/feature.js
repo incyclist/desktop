@@ -130,7 +130,9 @@ class OauthFeature extends Feature{
                     return
                 }
 
-                exchangeCode(code)
+                exchangeCode(code).catch( (err) => {
+                    finish({success:false, reason:'code exchange failed: '+err.message})
+                })
             })
 
             server.on('error', (err) => {

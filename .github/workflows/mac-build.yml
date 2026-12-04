@@ -78,7 +78,9 @@ jobs:
         APPLE_ID: ${{ secrets.APPLE_ID }}
         APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
       run: |
-        npm ci
+        # no lifecycle scripts, except for the two native helpers the DMG maker needs
+        npm ci --ignore-scripts
+        npm rebuild fs-xattr macos-alias
         if [ "$SIGN_MAC" = "true" ]; then export BUILD_TARGET=incyclist; fi
         npm run make -- --arch=arm64
         npm run make -- --arch=x64

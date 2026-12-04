@@ -78,7 +78,7 @@ jobs:
         APPLE_ID: ${{ secrets.APPLE_ID }}
         APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
       run: |
-        npm install
+        npm ci
         if [ "$SIGN_MAC" = "true" ]; then export BUILD_TARGET=incyclist; fi
         npm run make -- --arch=arm64
         npm run make -- --arch=x64

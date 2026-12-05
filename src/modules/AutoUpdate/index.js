@@ -76,6 +76,7 @@ class AutoUpdate extends EventEmitter {
         this.settings = app.settings;
         this.loadingWindow = props.loadingWindow
         this.skipRequested = false;
+        this.updateFailed = false;
         const server = getServiceUrl('updates', this.settings);
         this.autoUpdater = UpdaterFactory.create(server,this.logger)
 
@@ -178,6 +179,18 @@ class AutoUpdate extends EventEmitter {
 
 
 
+    onAppUpdateFailed(err) {
+        this.logger.logEvent( {message:'app update error',error:err?.message})
+
+        // if the user has skipped the update, the app is already being loaded
+        const skipped = this.skipRequested
+        this.skipUpdate()
+        this.updateFailed = true
+
+        if (!skipped)
+            this.emit('app-update-failed')
+    }
+
     updateAppForNextLaunch() {
         this.logger.logEvent ({message:'download app update for next launch' })
 
@@ -192,10 +205,7 @@ class AutoUpdate extends EventEmitter {
         if (this.autoUpdater) {
             this.autoUpdater.once('app-downloaded', ()=>{this.onAppUpdateDownloaded()})
             this.autoUpdater.once('app-quit-required', ()=>{ this.emit('app-relaunch')})
-            this.autoUpdater.once('error', ( err)=>{ 
-                this.logger.logEvent( {message:'app update error',error:err.message})
-                this.skipUpdate()
-            })
+            this.autoUpdater.once('app-error', (err)=>{ this.onAppUpdateFailed(err) })
         }
 
     }

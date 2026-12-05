@@ -4,6 +4,8 @@
 // app.js for these unit tests doesn't pull that file in.
 jest.mock('./features', () => ({ initFeaturesApp: jest.fn(), initFeaturesWeb: jest.fn() }))
 
+jest.mock('./modules/AutoUpdate', () => jest.fn())
+
 jest.mock('electron', () => ({
     ipcMain: { on: jest.fn(), once: jest.fn() },
     ipcRenderer: { on: jest.fn() },
@@ -12,7 +14,56 @@ jest.mock('electron', () => ({
 }))
 
 const { app, globalShortcut } = require('electron')
+const EventEmitter = require('node:events')
+const AutoUpdate = require('./modules/AutoUpdate')
 const IncyclistApp = require('./app.js')
+
+describe('IncyclistApp - app update at startup', () => {
+
+    let incyclistApp
+    let updateChecker
+
+    beforeEach(() => {
+        jest.clearAllMocks()
+
+        updateChecker = new EventEmitter()
+        updateChecker.checkForUpdates = jest.fn().mockResolvedValue({ available: true })
+        AutoUpdate.mockImplementation(() => updateChecker)
+
+        incyclistApp = Object.create(IncyclistApp.prototype)
+        incyclistApp.logger = { logEvent: jest.fn() }
+        incyclistApp.state = {}
+        incyclistApp.windowManager = {
+            setChecking: jest.fn(),
+            setUpdating: jest.fn(),
+            setLoading: jest.fn(),
+            createMainWindow: jest.fn(),
+        }
+    })
+
+    test('waits for the relaunch while the update is installed', async () => {
+        await incyclistApp.checkForUpdates()
+
+        expect(incyclistApp.windowManager.setUpdating).toHaveBeenCalled()
+        expect(incyclistApp.windowManager.createMainWindow).not.toHaveBeenCalled()
+    })
+
+    test('loads the app when the update fails while waiting', async () => {
+        await incyclistApp.checkForUpdates()
+        updateChecker.emit('app-update-failed')
+
+        expect(incyclistApp.windowManager.createMainWindow).toHaveBeenCalledTimes(1)
+    })
+
+    test('loads the app when the update has failed before the check completed', async () => {
+        updateChecker.updateFailed = true
+
+        await incyclistApp.checkForUpdates()
+
+        expect(incyclistApp.windowManager.setUpdating).not.toHaveBeenCalled()
+        expect(incyclistApp.windowManager.createMainWindow).toHaveBeenCalledTimes(1)
+    })
+})
 
 describe('IncyclistApp - quit sequence', () => {
 

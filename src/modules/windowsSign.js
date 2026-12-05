@@ -96,15 +96,26 @@ const signRemote = (file, { env = process.env, spawnFn = spawn } = {}) => new Pr
     out.on('finish', done)
 })
 
-const getSignatureStatus = async (file) => {
+// The build runs inside PowerShell 7. Windows PowerShell must not inherit its module path,
+// otherwise it cannot load the module that provides Get-AuthenticodeSignature
+const buildCheckEnv = (file, env) => {
+    const checkEnv = Object.fromEntries(
+        Object.entries(env).filter(([key]) => key.toLowerCase() !== 'psmodulepath')
+    )
+    checkEnv.SIGN_CHECK_FILE = file
+    return checkEnv
+}
+
+const getSignatureStatus = async (file, { env = process.env, execFn = execFileAsync } = {}) => {
     const script = `(Get-AuthenticodeSignature -LiteralPath $env:SIGN_CHECK_FILE).Status`
     try {
-        const { stdout } = await execFileAsync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], {
-            env: { ...process.env, SIGN_CHECK_FILE: file }
+        const { stdout } = await execFn('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], {
+            env: buildCheckEnv(file, env)
         })
         return stdout.trim()
     }
-    catch {
+    catch (err) {
+        console.log(`windows-sign: could not check the signature of ${file}: ${err.message}`)
         return 'Unknown'
     }
 }
@@ -143,4 +154,5 @@ module.exports.shouldSign = shouldSign
 module.exports.getMissingEnv = getMissingEnv
 module.exports.buildSshArgs = buildSshArgs
 module.exports.signRemote = signRemote
+module.exports.getSignatureStatus = getSignatureStatus
 module.exports.FILES_TO_SIGN = FILES_TO_SIGN

@@ -3,7 +3,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { EventEmitter } = require('node:events')
 const { PassThrough } = require('node:stream')
-const { shouldSign, getMissingEnv, buildSshArgs, signRemote } = require('./windowsSign')
+const { shouldSign, getMissingEnv, buildSshArgs, signRemote, getSignatureStatus } = require('./windowsSign')
 
 const env = {
     SIGNER_HOST: '203.0.113.7',
@@ -85,6 +85,31 @@ describe('windowsSign', () => {
             ]))
             expect(args.slice(1, 5)).toEqual(['-i', 'C:\\tmp\\signer_key', '-p', '2223'])
             expect(args.slice(-3)).toEqual(['incyclist-signer@203.0.113.7', 'sign', 'Incyclist-26.8.2_Setup.exe'])
+        })
+    })
+
+    describe('getSignatureStatus', () => {
+        test('returns the status and does not pass on the PowerShell module path', async () => {
+            const execFn = jest.fn().mockResolvedValue({ stdout: 'Valid\r\n' })
+
+            const status = await getSignatureStatus('C:\\tmp\\Incyclist.exe', {
+                env: { PSModulePath: 'C:\\ps7\\Modules', Path: 'C:\\Windows' },
+                execFn
+            })
+
+            expect(status).toBe('Valid')
+            expect(execFn.mock.calls[0][2].env).toEqual({ Path: 'C:\\Windows', SIGN_CHECK_FILE: 'C:\\tmp\\Incyclist.exe' })
+        })
+
+        test('logs why the check failed', async () => {
+            const log = jest.spyOn(console, 'log').mockImplementation(() => {})
+            const execFn = jest.fn().mockRejectedValue(new Error('module could not be loaded'))
+
+            const status = await getSignatureStatus('Incyclist.exe', { env: {}, execFn })
+
+            expect(status).toBe('Unknown')
+            expect(log).toHaveBeenCalledWith(expect.stringContaining('module could not be loaded'))
+            log.mockRestore()
         })
     })
 

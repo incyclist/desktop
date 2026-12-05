@@ -229,16 +229,23 @@ class IncyclistApp
             await sleep(50000)
         }
 
+        const loadApp = ()=> {
+            this.windowManager.setLoading()
+            this.windowManager.createMainWindow()
+        }
+
         const checkResult = await updateChecker.checkForUpdates()
-        if (checkResult.available) {
+
+        // the update can fail while the web bundle check is still running, i.e. before we get here
+        if (checkResult.available && !updateChecker.updateFailed) {
             this.logger.logEvent( {message:'update check done', available:true})
             this.windowManager.setUpdating()
             updateChecker.once('app-relaunch', ()=>{ this.quitSafely()})
+            updateChecker.once('app-update-failed', loadApp)
         }
         else {
             this.logger.logEvent( {message:'update check done', available:checkResult.available, isTimeout:checkResult.timeout})
-            this.windowManager.setLoading()
-            this.windowManager.createMainWindow()
+            loadApp()
         }
 
     }

@@ -31,7 +31,11 @@ class UpdaterFactory {
 
     static initCallbacks(autoUpdater) {
 
-        autoUpdater.impl().on('error', (err)=> {autoUpdater.emit('app-check-done',{available:false,error:err}) })
+        autoUpdater.impl().on('error', (err)=> {
+            autoUpdater.emit('app-check-done',{available:false,error:err})
+            // errors can also occur after the check, i.e. during download or installation
+            autoUpdater.emit('app-error',err)
+        })
         autoUpdater.impl().on('update-downloaded', ()=>{autoUpdater.emit('app-downloaded')} )
         autoUpdater.impl().on('checking-for-update', ()=>{autoUpdater.emit('app-check-start')})
         autoUpdater.impl().on('update-available',()=> {

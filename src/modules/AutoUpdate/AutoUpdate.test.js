@@ -288,6 +288,45 @@ describe( 'AutoUpdate',()=> {
             expect(a.emit).toHaveBeenCalledWith('app-relaunch')
         })
 
+        test('installation fails',()=>{
+            const failed = jest.fn()
+            const relaunch = jest.fn()
+            a.on('app-update-failed',failed)
+            a.on('app-relaunch',relaunch)
+            mock.quitAndInstall = jest.fn( () => { mock.emit('error',new Error('EACCES: permission denied')) })
+
+            a.updateAppForCurrentLaunch()
+            mock.emit('update-downloaded')
+
+            expect(failed).toHaveBeenCalledTimes(1)
+            expect(relaunch).not.toHaveBeenCalled()
+            expect(a.updateFailed).toBe(true)
+        })
+
+        test('download fails',()=>{
+            const failed = jest.fn()
+            a.on('app-update-failed',failed)
+            mock.quitAndInstall = jest.fn()
+
+            a.updateAppForCurrentLaunch()
+            mock.emit('error',new Error('net::ERR_CONNECTION_RESET'))
+            mock.emit('update-downloaded')
+
+            expect(failed).toHaveBeenCalledTimes(1)
+            expect(mock.quitAndInstall).not.toHaveBeenCalled()
+        })
+
+        test('fails after the user has skipped the update',()=>{
+            const failed = jest.fn()
+            a.on('app-update-failed',failed)
+
+            a.updateAppForCurrentLaunch()
+            a.skipUpdate()
+            mock.emit('error',new Error('some error'))
+
+            expect(failed).not.toHaveBeenCalled()
+        })
+
 
     })
 

@@ -138,7 +138,7 @@ class MainWindow {
     }
 
     send(event,args) {
-        this.logger.logEvent({message:'send',win:this.win!==undefined,wc:( this.win!==undefined && this.win.webContents!==undefined) })
+        this.logger.logEvent({message:'send',win:this.win!==undefined,hasWebContents:( this.win!==undefined && this.win.webContents!==undefined) })
         if ( this.win!==undefined && this.win.webContents!==undefined && !this.win.webContents.isDestroyed())
             this.win.webContents.send(event,args)
     }

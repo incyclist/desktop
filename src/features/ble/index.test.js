@@ -216,3 +216,53 @@ describe('BLEFeature — null-check ordering when peripheral exists but characte
     })
 
 })
+
+
+// ── disconnectDeviceRequest ────────────────────────────────────────────────────
+// The disconnect has to reach the BLE stack: a peripheral which only looks disconnected to the app stays connected
+// to the operating system, does not advertise any more and can not be found again
+
+describe('BLEFeature — disconnectDeviceRequest', () => {
+
+    let feature, event
+
+    beforeEach(() => {
+        feature = new BLEFeature()
+        event = makeEvent()
+    })
+
+    test('disconnects a connected peripheral', async () => {
+        const peripheral = { id: 'p1', state: 'connected', disconnectAsync: jest.fn().mockResolvedValue(undefined) }
+        feature.peripherals = [peripheral]
+
+        await feature.disconnectDeviceRequest(event, 'call-1', 'p1')
+
+        expect(peripheral.disconnectAsync).toHaveBeenCalledTimes(1)
+        expect(ipcResponse).toHaveBeenCalledWith(event.sender, 'ble-disconnectDevice', 'call-1', null)
+    })
+
+    test('does nothing for a peripheral which is not connected', async () => {
+        const peripheral = { id: 'p1', state: 'disconnected', disconnectAsync: jest.fn() }
+        feature.peripherals = [peripheral]
+
+        await feature.disconnectDeviceRequest(event, 'call-1', 'p1')
+
+        expect(peripheral.disconnectAsync).not.toHaveBeenCalled()
+        expect(lastResponsePayload()).toBeNull()
+    })
+
+    test('does nothing for an unknown peripheral', async () => {
+        feature.peripherals = []
+        await feature.disconnectDeviceRequest(event, 'call-1', 'p1')
+        expect(lastResponsePayload()).toBeNull()
+    })
+
+    test('reports a failure', async () => {
+        const err = new Error('boom')
+        feature.peripherals = [{ id: 'p1', state: 'connected', disconnectAsync: jest.fn().mockRejectedValue(err) }]
+
+        await feature.disconnectDeviceRequest(event, 'call-1', 'p1')
+
+        expect(lastResponsePayload()).toBe(err)
+    })
+})

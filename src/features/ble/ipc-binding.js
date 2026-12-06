@@ -106,13 +106,24 @@ class NobleIpcBinding extends events.EventEmitter {
     async disconnectDevice(peripheral, callback) {
         const {id} = peripheral
 
+        // forgotten first: the disconnect which is reported back for a requested disconnect must not look like a lost connection
         const cachedPeripheral = this.connectedDevices.find(d => d.id === id) 
         if (cachedPeripheral) {
             this.connectedDevices.splice( this.connectedDevices.indexOf(cachedPeripheral),1)
         }
 
+        let error = null
+        try {
+            error = await this.getApi().disconnectDevice(id) ?? null
+        }
+        catch (err) {
+            error = err
+        }
+        if (error)
+            this.logError('disconnect', error)
+
         if (callback)
-            callback(null)
+            callback(error)
     }
 
     async subscribe(peripheral,characteristic, callback) { 

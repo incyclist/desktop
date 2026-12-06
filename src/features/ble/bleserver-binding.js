@@ -446,7 +446,12 @@ class WinrtBindings extends events.EventEmitter {
         this._clearRequestsForAddress(address);
         return this._sendRequest({ cmd: 'disconnect', device: this._deviceMap[address] })
             .then(result => {
+                // whoever asked for the disconnect waits for the event (noble's disconnectAsync does). If the server has
+                // reported the disconnect already, it has been emitted by then
+                const pending = this._deviceMap[address]
                 this._deviceMap[address] = null;
+                if (pending)
+                    this.emit('disconnect', address)
             })
             .catch(err =>  { 
                 if (fromEvent)

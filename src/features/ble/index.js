@@ -201,6 +201,22 @@ class BLEFeature extends Feature {
         ipcResponse(event.sender,'ble-connectDevice',callId, error);
     }
 
+    async disconnectDeviceRequest(event, callId, peripheralId) {
+        const peripheral = this.peripherals.find( p => p.id===peripheralId);
+        let error = null;
+
+        // a peripheral which is not connected (any more) has nothing to disconnect
+        if ( peripheral && peripheral.state==='connected') {
+            try {
+                await peripheral.disconnectAsync();
+            }
+            catch (err) {
+                error = err;
+            }
+        }
+        ipcResponse(event.sender,'ble-disconnectDevice',callId, error);
+    }
+
     onDeviceDisconnect( peripheral) {
         try {
             peripheral.state = 'disconnected';
@@ -461,6 +477,7 @@ class BLEFeature extends Feature {
             ipcMain.on('ble-stopScanning',(event, callId) => ble.stopScanningRequest(event, callId));
             ipcMain.on('ble-onEvent',(event, callId, eventName) => ble.onEventRequest(event, callId,eventName));
             ipcMain.on('ble-connectDevice',(event, callId, id) => ble.connectDeviceRequest(event, callId,id));
+            ipcMain.on('ble-disconnectDevice',(event, callId, id) => ble.disconnectDeviceRequest(event, callId,id));
             ipcMain.on('ble-getServicesChars',(event, callId, id,services,characteristics) => ble.getServicesAndCharacteristicsRequest(event, callId,id,services,characteristics));
             ipcMain.on('ble-getServices',(event, callId, id,services) => ble.getServicesRequest(event, callId,id,services));
             ipcMain.on('ble-subscribe',(event, callId, id,characteristic) => ble.subscribeRequest(event, callId,id,characteristic));
@@ -487,6 +504,7 @@ class BLEFeature extends Feature {
         spec.ble.stopScanning     = ipcCall('ble-stopScanning',ipcRenderer)      
         spec.ble.onEvent          = ipcCall('ble-onEvent',ipcRenderer)
         spec.ble.connectDevice    = ipcCall('ble-connectDevice',ipcRenderer)       
+        spec.ble.disconnectDevice = ipcCall('ble-disconnectDevice',ipcRenderer)
         spec.ble.getServices      = ipcCall('ble-getServices',ipcRenderer)       
         spec.ble.getServicesAndCharacteristics      = ipcCall('ble-getServicesChars',ipcRenderer)       
         spec.ble.subscribe        = ipcCall('ble-subscribe',ipcRenderer)       
@@ -517,7 +535,7 @@ class BLEFeature extends Feature {
 
 
         spec.registerFeatures( [
-            'ble','ble-subscribe-fix', 'ble-pauseLogging', 'ble-manufacturerData'
+            'ble','ble-subscribe-fix', 'ble-pauseLogging', 'ble-manufacturerData', 'ble-disconnect'
         ] )  
 
     }

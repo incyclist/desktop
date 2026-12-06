@@ -430,4 +430,28 @@ describe('WinrtBindings — manufacturer data', () => {
         expect(second.ts).toBe(1234)
         expect([...second.manufacturerData]).toEqual([0x4a, 0x09, 0x02])
     })
+
+    test('disconnect() reports the disconnect once the server has confirmed it', async () => {
+        binding._deviceMap['AA:BB'] = 'device-handle'
+        jest.spyOn(binding, '_sendRequest').mockResolvedValue(undefined)
+        const onDisconnect = jest.fn()
+        binding.on('disconnect', onDisconnect)
+
+        await binding.disconnect('AA:BB')
+
+        expect(onDisconnect).toHaveBeenCalledWith('AA:BB')
+        expect(binding._deviceMap['AA:BB']).toBeNull()
+    })
+
+    test('disconnect() does not report a disconnect which has been reported by the server already', async () => {
+        binding._deviceMap['AA:BB'] = 'device-handle'
+        jest.spyOn(binding, '_sendRequest').mockImplementation(async () => { binding._deviceMap['AA:BB'] = null })
+        const onDisconnect = jest.fn()
+        binding.on('disconnect', onDisconnect)
+
+        await binding.disconnect('AA:BB')
+
+        expect(onDisconnect).not.toHaveBeenCalled()
+    })
+
 })

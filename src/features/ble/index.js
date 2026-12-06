@@ -206,7 +206,7 @@ class BLEFeature extends Feature {
         let error = null;
 
         // a peripheral which is not connected (any more) has nothing to disconnect
-        if ( peripheral && peripheral.state==='connected') {
+        if ( peripheral?.state==='connected') {
             try {
                 await peripheral.disconnectAsync();
             }

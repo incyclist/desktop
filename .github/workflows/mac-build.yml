@@ -12,6 +12,10 @@ on:
         description: 'Sign and notarize the build for distribution (requires CERT_MAC, CERTIFICATE_PASSWORD_MAC, CERT_MAC_INSTALLER, CERTIFICATE_PASSWORD_MAC_INSTALLER, PROVISION_PROFILE_MAC, APPLE_DEVELOPER, APPLE_TEAM_ID, APPLE_ID and APPLE_PASSWORD secrets)'
         type: boolean
         default: false
+      electron_major:
+        description: 'Electron major version for a legacy macOS build (e.g. 37). Leave empty to use the version from package-lock.json'
+        type: string
+        default: ''
 
 jobs:
   build:
@@ -77,9 +81,15 @@ jobs:
         APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         APPLE_ID: ${{ secrets.APPLE_ID }}
         APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+        ELECTRON_MAJOR: ${{ inputs.electron_major }}
       run: |
         # no lifecycle scripts, except for the two native helpers the DMG maker needs
         npm ci --ignore-scripts
+        if [ -n "$ELECTRON_MAJOR" ]; then
+          if ! [[ "$ELECTRON_MAJOR" =~ ^[0-9]+$ ]]; then echo "electron_major must be a number, e.g. 37"; exit 1; fi
+          npm install --save-dev --ignore-scripts "electron@^$ELECTRON_MAJOR.0.0"
+          echo "Building with Electron $(node -p "require('electron/package.json').version")"
+        fi
         npm rebuild fs-xattr macos-alias
         if [ "$SIGN_MAC" = "true" ]; then export BUILD_TARGET=incyclist; fi
         npm run make -- --arch=arm64
@@ -92,7 +102,7 @@ jobs:
 
     - uses: actions/upload-artifact@v7
       with:
-        name: incyclist-mac
+        name: incyclist-mac${{ inputs.electron_major && format('-electron{0}', inputs.electron_major) || '' }}
         path: |
           out/make/*.dmg
           out/make/*.pkg

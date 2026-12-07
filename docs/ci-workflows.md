@@ -100,6 +100,22 @@ they are not interchangeable:
 | `APPLE_ID` | Apple ID email used for notarization |
 | `APPLE_PASSWORD` | app-specific password for that Apple ID (generate at [appleid.apple.com](https://appleid.apple.com) → Sign-In and Security → App-Specific Passwords) |
 
+### Legacy macOS builds with an older Electron
+
+**Input:** `electron_major` (workflow_dispatch, default empty), e.g. `37`.
+
+When set, the workflow installs the newest release of that Electron major on
+top of the locked dependencies and builds with it. `package.json` in the
+repository is not changed. The artifact is named
+`incyclist-mac-electron<major>`.
+
+A successful build does not show that the app works: JavaScript calls to APIs
+that the older Electron (and its Node.js) lacks only fail at runtime. Test the
+app on the old macOS version before releasing it.
+
+The file names are the same as those of a regular build. Publish a legacy build
+to its own update feed directory, not to `latest`.
+
 ### The `.pkg` is built by hand, not via `@electron-forge/maker-pkg`
 
 `config/forge.config.darwin.incyclist.js` has a `postPackage` hook that builds

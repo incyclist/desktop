@@ -39,7 +39,7 @@
     "@homebridge/dbus-native": "^0.7.9",
     "@serialport/bindings-cpp": "^13.0.1",
     "@stoprocent/noble": "^1.19.1",
-    "axios": "^1.21.1",
+    "axios": "^1.22.0",
     "bonjour-service": "^1.4.4",
     "chrome-native-messaging": "^0.2.0",
     "electron-squirrel-startup": "^1.0.1",

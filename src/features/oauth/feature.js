@@ -146,7 +146,7 @@ class OauthFeature extends Feature{
                 const authUrl = `${oauthUrl}/${provider}?sid=${encodeURIComponent(redirectUri)}`
                     +`&code_challenge=${encodeURIComponent(codeChallenge)}&code_challenge_method=S256`
 
-                this.logger.logEvent({message:'opening system browser for oauth', provider, port})
+                this.logger.logEvent({message:'opening system browser for oauth', provider, port:String(port)})
                 shell.openExternal(authUrl).catch( (err) => {
                     finish({success:false, reason: 'could not open browser: '+err.message})
                 })

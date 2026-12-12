@@ -572,7 +572,7 @@ class IncyclistApp
     }
 
     onSessionCreated(session) {
-        this.logger.logEvent({message:'app event',event:'session-created',session})
+        this.logger.logEvent({message:'app event',event:'session-created'})
         this.logger.setGlobal({session:this.session})
     }
 

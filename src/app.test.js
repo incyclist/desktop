@@ -313,3 +313,18 @@ describe('IncyclistApp - quit sequence', () => {
         })
     })
 })
+
+describe('IncyclistApp - session-created event', () => {
+
+    test('does not log the electron session object (it would replace the session id of the log)', () => {
+        const incyclistApp = Object.create(IncyclistApp.prototype)
+        incyclistApp.session = 'abc'
+        incyclistApp.logger = { logEvent: jest.fn(), setGlobal: jest.fn() }
+
+        incyclistApp.onSessionCreated({ _events: {}, _eventsCount: 5 })
+
+        const event = incyclistApp.logger.logEvent.mock.calls[0][0]
+        expect(event).toEqual({ message: 'app event', event: 'session-created' })
+        expect(incyclistApp.logger.setGlobal).toHaveBeenCalledWith({ session: 'abc' })
+    })
+})

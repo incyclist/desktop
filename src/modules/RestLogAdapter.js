@@ -213,9 +213,8 @@ class RestLogAdapter extends BaseAdapter {
 
             if( events.length===0) {
                 // nothing new: use the slot to replay a batch stored on disk
-                this.replayFailed()
-                    .catch( () => {})
-                    .then( () => { this.sendBusy = false; resolve( stats) })
+                const done = () => { this.sendBusy = false; resolve( stats) }
+                this.replayFailed().then( done, done)
                 return
             }
         

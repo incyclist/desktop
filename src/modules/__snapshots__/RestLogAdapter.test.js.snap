@@ -4,6 +4,7 @@ exports[`Constructor full set of parameters 1`] = `"http://localhost:3000"`;
 
 exports[`Constructor no parameters 1`] = `
 RestLogAdapter {
+  "backoffCount": 0,
   "cacheDir": undefined,
   "headers": undefined,
   "inMemoryCache": [],
@@ -60,6 +61,7 @@ RestLogAdapter {
     },
   },
   "props": {},
+  "retryAt": 0,
   "sendBusy": false,
   "sendInterval": 10000,
   "url": undefined,

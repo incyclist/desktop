@@ -491,3 +491,128 @@ describe('loadFromMemoryCache', () => {
 
 })
 
+
+describe('send - backoff on 429/503', () => {
+    let rla;
+    let writeFileSyncSpy;
+    const ev = [ {context:'test',event:{a:1}}, {context:'test',event:{b:2}} ]
+
+    beforeEach( ()=> {
+        rla = new RestLogAdapter({url:'http://localhost',cacheDir:'/tmp',sendInterval:0});
+        writeFileSyncSpy = jest.spyOn(fs,'writeFileSync').mockImplementation( ()=>{} );
+        rla.inMemoryCache = [...ev]
+    })
+    afterEach( ()=> {
+        writeFileSyncSpy.mockRestore();
+        mock.reset();
+    })
+
+    test( '429 with Retry-After keeps events in memory, no file, no sends until delay passed', async ()=> {
+        mock.onPost('http://localhost').replyOnce( 429,{},{'retry-after':'30'} );
+        const before = Date.now()
+        await rla.send();
+
+        expect(writeFileSyncSpy).not.toHaveBeenCalled();
+        expect(rla.inMemoryCache).toEqual(ev);
+        expect(rla.retryAt-before).toBeGreaterThanOrEqual(30000);
+        expect(rla.retryAt-before).toBeLessThan(31000);
+
+        await rla.send();
+        expect(mock.history.post.length).toBe(1);
+    });
+
+    test( '503 without Retry-After uses exponential backoff', async ()=> {
+        mock.onPost('http://localhost').reply( 503 );
+        await rla.send();
+        const d1 = rla.retryAt-Date.now()
+        rla.retryAt = 0
+        await rla.send();
+        const d2 = rla.retryAt-Date.now()
+        expect(d1).toBeLessThanOrEqual(RestLogAdapter.MIN_BACKOFF);
+        expect(d2).toBeGreaterThan(d1);
+        expect(rla.inMemoryCache).toEqual(ev);
+    });
+
+    test( 'Retry-After is capped', async ()=> {
+        mock.onPost('http://localhost').replyOnce( 429,{},{'retry-after':'99999'} );
+        await rla.send();
+        expect(rla.retryAt-Date.now()).toBeLessThanOrEqual(RestLogAdapter.MAX_BACKOFF);
+    });
+
+    test( 'success resets backoff', async ()=> {
+        rla.backoffCount = 3
+        mock.onPost('http://localhost').replyOnce( 201,{count:2} );
+        await rla.send();
+        expect(rla.backoffCount).toBe(0);
+        expect(rla.retryAt).toBe(0);
+    });
+
+    test( 'memory is capped, oldest events dropped', async ()=> {
+        rla.inMemoryCache = Array.from({length:RestLogAdapter.MAX_MEMORY_EVENTS+5},(_,i)=>({context:'t',event:{i}}))
+        mock.onPost('http://localhost').replyOnce( 429 );
+        await rla.send();
+        expect(rla.inMemoryCache.length).toBe(RestLogAdapter.MAX_MEMORY_EVENTS);
+        expect(rla.inMemoryCache[0].event.i).toBe(5);
+    });
+
+    test( 'parseRetryAfter handles seconds, dates and garbage', () => {
+        expect(RestLogAdapter.parseRetryAfter('5')).toBe(5000);
+        expect(RestLogAdapter.parseRetryAfter(new Date(Date.now()+20000).toUTCString())).toBeGreaterThan(15000);
+        expect(RestLogAdapter.parseRetryAfter('abc')).toBeUndefined();
+        expect(RestLogAdapter.parseRetryAfter(undefined)).toBeUndefined();
+    });
+
+    test( 'on stop while backing off, events are persisted to disk', async () => {
+        rla.retryAt = Date.now()+60000
+        rla.iv = undefined
+        await rla.send(true);
+        expect(writeFileSyncSpy).toHaveBeenCalledTimes(1);
+        expect(mock.history.post.length).toBe(0);
+    });
+})
+
+describe('replay of failed_logs files', () => {
+    let rla, readdir, readFile, unlink;
+    const ev = [ {context:'test',event:{a:1}} ]
+
+    beforeEach( ()=> {
+        rla = new RestLogAdapter({url:'http://localhost',cacheDir:'/tmp',sendInterval:0});
+        readdir = jest.spyOn(fs,'readdirSync').mockReturnValue(['other.txt','failed_logs-2','failed_logs-1']);
+        readFile = jest.spyOn(fs,'readFileSync').mockReturnValue(JSON.stringify(ev));
+        unlink = jest.spyOn(fs,'unlinkSync').mockImplementation(()=>{});
+    })
+    afterEach( ()=> {
+        jest.restoreAllMocks();
+        mock.reset();
+    })
+
+    test( 'idle send replays oldest file and deletes it on success', async () => {
+        mock.onPost('http://localhost').replyOnce( 201,{count:1} );
+        await rla.send();
+        expect(JSON.parse(mock.history.post[0].data)).toEqual({events:ev});
+        expect(unlink).toHaveBeenCalledWith(expect.stringContaining('failed_logs-1'));
+        expect(rla.sendBusy).toBeFalsy();
+    });
+
+    test( 'file is kept when not fully accepted', async () => {
+        mock.onPost('http://localhost').replyOnce( 201,{count:0} );
+        await rla.send();
+        expect(unlink).not.toHaveBeenCalled();
+    });
+
+    test( '429 on replay keeps file and starts backoff', async () => {
+        mock.onPost('http://localhost').replyOnce( 429,{},{'retry-after':'20'} );
+        await rla.send();
+        expect(unlink).not.toHaveBeenCalled();
+        expect(rla.isBackingOff()).toBe(true);
+    });
+
+    test( 'no replay while backing off or when failed logs are discarded', async () => {
+        rla.retryAt = Date.now()+60000
+        await rla.send();
+        rla.retryAt = 0
+        rla.discardFailedLogs = true
+        await rla.send();
+        expect(mock.history.post.length).toBe(0);
+    });
+})

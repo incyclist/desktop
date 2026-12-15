@@ -113,6 +113,7 @@ class FileSystemSupport extends Feature{
         ipcHandleSync('fs-existsSync',fs.existsSync,ipcMain)
         ipcHandleSync('fs-checkDir',checkDir,ipcMain)
         ipcHandle('fs-unlink',promiseFs.unlink,ipcMain)
+        ipcHandle('fs-rename',promiseFs.rename,ipcMain)
         ipcHandle('fs-readdir',promiseFs.readdir,ipcMain)
 
         ipcHandleSync('fs-createWriteStream', this.createWriteStream.bind(this), ipcMain )
@@ -156,6 +157,7 @@ class FileSystemSupport extends Feature{
         spec.fs.existsSync              = ipcCallSync('fs-existsSync',ipcRenderer) 
         spec.fs.checkDir                = ipcCallSync('fs-checkDir',ipcRenderer) 
         spec.fs.unlink                  = ipcCall('fs-unlink',ipcRenderer) 
+        spec.fs.rename                  = ipcCall('fs-rename',ipcRenderer) 
         spec.fs.readdir                 = ipcCall('fs-readdir',ipcRenderer) 
 
         spec.fs.createWriteStream       = this.createIpcStream.bind(this)
@@ -177,7 +179,7 @@ class FileSystemSupport extends Feature{
         spec.path.parse               = ipcCallSync('fs-path-parse',ipcRenderer) 
         spec.path.join                = ipcCallSync('fs-path-join',ipcRenderer) 
         spec.registerFeatures( [
-            'fileSystem','fileSystem.stream','fileSystem.unlink','fileSystem.readdir', 'fileSystem.access', 'fileSystem.stat'
+            'fileSystem','fileSystem.stream','fileSystem.unlink','fileSystem.readdir', 'fileSystem.access', 'fileSystem.stat', 'fileSystem.rename'
         ] )
 
     }

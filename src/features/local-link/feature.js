@@ -6,7 +6,7 @@ const Feature = require('../base')
 const { PeerFilter } = require('./peer-filter')
 const { MediaServer } = require('./media-server')
 const { ControlServer } = require('./control-server')
-const { listLocalAddresses } = require('./network')
+const { listLocalAddresses, selectLanAddresses } = require('./network')
 
 const TRANSPORT_VERSION = 1
 const EVENT_CHANNEL = 'local-link-event'
@@ -286,6 +286,7 @@ class LocalLinkFeature extends Feature {
                     host: `${hostLabel}.local`,
                 })
                 this.service = service
+                this.limitToLanAddresses(service)
                 service?.on?.('up', () => {
                     if (this.service === service)
                         this.emitEvent({ type: 'announced', instanceName })
@@ -304,6 +305,37 @@ class LocalLinkFeature extends Feature {
         catch (err) {
             this.logError('publish', err)
             return { ok: false, error: 'announce failed' }
+        }
+    }
+
+    /**
+     * bonjour-service announces every non-internal interface address, so the address records also carry the
+     * ones of docker, VM and tunnel interfaces, which no phone can reach - and a phone that takes the first
+     * record then fails to connect. The records are computed when they are sent, so the filter is put on the
+     * service itself. If no LAN address is left, the records stay as they are.
+     */
+    limitToLanAddresses(service) {
+        try {
+            if (typeof service?.records !== 'function')
+                return
+            const original = service.records.bind(service)
+            service.records = () => {
+                try {
+                    const records = original()
+                    const lan = new Set(selectLanAddresses(this.listAddresses()).map(a => a.address))
+                    const isAddress = (r) => r.type === 'A' || r.type === 'AAAA'
+                    if (!records.some(r => isAddress(r) && lan.has(r.data)))
+                        return records
+                    return records.filter(r => !isAddress(r) || lan.has(r.data))
+                }
+                catch (err) {
+                    this.logError('announce records', err)
+                    return original()
+                }
+            }
+        }
+        catch (err) {
+            this.logError('limitToLanAddresses', err)
         }
     }
 
@@ -445,7 +477,7 @@ class LocalLinkFeature extends Feature {
     checkNetwork() {
         try {
             const addresses = this.listAddresses()
-            const keys = (list) => list.filter(a => !a.internal).map(addressKey).sort().join(',')
+            const keys = (list) => selectLanAddresses(list).map(addressKey).sort().join(',')
             const changed = this.knownAddresses === undefined || keys(addresses) !== keys(this.knownAddresses)
             this.knownAddresses = addresses
             if (changed)

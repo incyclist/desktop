@@ -238,6 +238,48 @@ describe('LocalLinkFeature', () => {
             expect((await feature.getStatus()).announced).toEqual({ instanceName: 'Office PC (a1b2)' })
         })
 
+        describe('address records', () => {
+            const record = (type, data) => ({ type, data, name: 'x' })
+            const lanAndVirtual = [
+                { interface: 'docker0', address: '172.17.0.1', family: 'IPv4', internal: false },
+                { interface: 'virbr0', address: '192.168.122.1', family: 'IPv4', internal: false },
+                { interface: 'enp3s0', address: '192.168.2.211', family: 'IPv4', internal: false },
+            ]
+            const allRecords = () => [
+                record('SRV', 'x'), record('TXT', 'x'),
+                record('A', '172.17.0.1'), record('A', '192.168.122.1'), record('A', '192.168.2.211'),
+            ]
+
+            const announceWith = async (addresses) => {
+                feature.listAddresses = () => addresses
+                await feature.announce(valid)
+                const service = mockInstances.at(-1).published[0]
+                service.records = allRecords
+                feature.limitToLanAddresses(service)
+                return service.records()
+            }
+
+            test('announces the addresses of the LAN interfaces only', async () => {
+                const records = await announceWith(lanAndVirtual)
+                expect(records.filter(r => r.type === 'A').map(r => r.data)).toEqual(['192.168.2.211'])
+                expect(records.map(r => r.type)).toEqual(expect.arrayContaining(['SRV', 'TXT']))
+            })
+
+            test('keeps the records as they are when no LAN address is left', async () => {
+                const records = await announceWith(lanAndVirtual.slice(0, 2))
+                expect(records).toHaveLength(5)
+            })
+
+            test('a failing address lookup falls back to the unfiltered records', async () => {
+                feature.listAddresses = () => { throw new Error('boom') }
+                await feature.announce(valid)
+                const service = mockInstances.at(-1).published[0]
+                service.records = allRecords
+                feature.limitToLanAddresses(service)
+                expect(service.records()).toHaveLength(5)
+            })
+        })
+
         test('an explicit port overrides the control port', async () => {
             await feature.announce({ ...valid, port: 4711 })
             expect(mockInstances[0].publish.mock.calls[0][0].port).toBe(4711)

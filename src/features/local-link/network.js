@@ -27,4 +27,24 @@ function listLocalAddresses() {
     }
 }
 
-module.exports = { listLocalAddresses }
+// Interfaces that exist only on this computer (containers, VMs, tunnels). A phone on the Wi-Fi can not
+// reach an address on them, and a phone that picks one of them as the address of this computer fails to connect.
+const VIRTUAL_INTERFACE = new RegExp(
+    '^(docker|br-|virbr|veth|vmnet|vboxnet|tun|tap|tailscale|wg|zt|lxc|lxd|cni|flannel|cali|kube|podman|utun|awdl|llw)'
+    + '|vethernet|vmware|virtualbox|hyper-v|wsl|loopback',
+    'i'
+)
+
+const isVirtualInterface = (name) => VIRTUAL_INTERFACE.test(String(name ?? ''))
+
+/** The addresses another computer on the LAN can use to reach this one. */
+function selectLanAddresses(addresses) {
+    try {
+        return (addresses ?? []).filter(a => !a.internal && !isVirtualInterface(a.interface))
+    }
+    catch {
+        return []
+    }
+}
+
+module.exports = { listLocalAddresses, selectLanAddresses, isVirtualInterface }

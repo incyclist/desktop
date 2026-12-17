@@ -34,3 +34,6 @@ config/setttings.json
 .env
 profiles
 electron-windows-sign.log
+
+# local-only integration check of the local-link transport (run with: node scripts/local-link-g1/run.js)
+scripts/local-link-g1/

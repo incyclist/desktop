@@ -22,20 +22,38 @@ function resolveLogUrl(url, settings, env=process.env) {
 exports.PROD_LOG_SERVER_URL = PROD_LOG_SERVER_URL;
 exports.TEST_LOG_SERVER_URL = TEST_LOG_SERVER_URL;
 exports.resolveLogUrl = resolveLogUrl;
-function restLogFilter(context, event) {
 
-    let fl = fileLogFilter(context, event);
-    return fl;
+// Per-request and per-connection lines of the local-link transport stay in the local log file:
+// they are high-volume and describe individual LAN peers.
+const LOCAL_ONLY_CONTEXTS = new Set(['LocalLinkRequests']);
+
+// A filter runs inside the logger: it must never throw and cannot log through it (recursion), so a failure drops the event.
+function restLogFilter(context, event) {
+    try {
+        if (LOCAL_ONLY_CONTEXTS.has(context))
+            return false;
+
+        return fileLogFilter(context, event);
+    }
+    catch (err) {
+        console.error('ERROR in restLogFilter: ' + err?.message);
+        return false;
+    }
 }
 exports.restLogFilter = restLogFilter;
 function fileLogFilter(context, event) {
+    try {
+        if (event === undefined || context === undefined)
+            return false;
 
-    if (event === undefined || context === undefined)
+        if (context === 'Requests' || context === 'RestLogAdapter')
+            return false;
+
+        return true;
+    }
+    catch (err) {
+        console.error('ERROR in fileLogFilter: ' + err?.message);
         return false;
-
-    if (context === 'Requests' || context === 'RestLogAdapter')
-        return false;
-
-    return true;
+    }
 }
 exports.fileLogFilter = fileLogFilter;

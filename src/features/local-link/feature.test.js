@@ -280,6 +280,40 @@ describe('LocalLinkFeature', () => {
             })
         })
 
+        describe('announce progress log', () => {
+            const logged = () => feature.logger.logEvent.mock.calls.map(c => c[0])
+
+            beforeEach(() => {
+                jest.useFakeTimers()
+                feature.logger = { logEvent: jest.fn() }
+                feature.logError = jest.fn()
+            })
+            afterEach(() => jest.useRealTimers())
+
+            test('logs when the announcement is up', async () => {
+                await feature.announce(valid)
+                mockInstances.at(-1).published[0].emit('up')
+                expect(logged()).toContainEqual(expect.objectContaining({ message: 'local-link announce up' }))
+                jest.advanceTimersByTime(6000)
+                expect(logged().some(e => e.message === 'local-link announce not up')).toBe(false)
+            })
+
+            test('logs when it is not up after the check delay', async () => {
+                await feature.announce(valid)
+                jest.advanceTimersByTime(6000)
+                expect(logged()).toContainEqual(expect.objectContaining({ message: 'local-link announce not up' }))
+            })
+
+            test('logs when the service is dropped before it was up', async () => {
+                await feature.announce(valid)
+                const service = mockInstances.at(-1).published[0]
+                service.stop = jest.fn()
+                feature.watchAnnounce(service)
+                service.stop()
+                expect(logged()).toContainEqual(expect.objectContaining({ message: 'local-link announce dropped before it was up (name in use?)' }))
+            })
+        })
+
         test('an explicit port overrides the control port', async () => {
             await feature.announce({ ...valid, port: 4711 })
             expect(mockInstances[0].publish.mock.calls[0][0].port).toBe(4711)

@@ -17,6 +17,9 @@ const SERVICE_PROTOCOL = 'tcp'
 
 const NETWORK_POLL_MS = 5000
 
+// How long an announcement may take to come up (probe + announce) before the log says it did not
+const ANNOUNCE_CHECK_MS = 5000
+
 // Upper bound for sending the mDNS goodbye records before the sockets are closed
 const GOODBYE_TIMEOUT_MS = 1000
 
@@ -279,7 +282,9 @@ class LocalLinkFeature extends Feature {
             const { instanceName, hostLabel, port } = this.announcement
             try {
                 // a dedicated instance: direct-connect's browse instance has its own lifecycle
-                this.bonjour = new Bonjour()
+                this.bonjour = new Bonjour(undefined, (err) => this.logger.logEvent({
+                    message: 'local-link mdns error', code: err?.code, error: err?.message
+                }))
                 const service = this.bonjour.publish({
                     name: instanceName, type: SERVICE_TYPE, protocol: SERVICE_PROTOCOL, port,
                     // never derived from the OS hostname
@@ -287,10 +292,7 @@ class LocalLinkFeature extends Feature {
                 })
                 this.service = service
                 this.limitToLanAddresses(service)
-                service?.on?.('up', () => {
-                    if (this.service === service)
-                        this.emitEvent({ type: 'announced', instanceName })
-                })
+                this.watchAnnounce(service)
                 service?.on?.('error', (err) => this.onAnnounceError(err, service))
                 this.logger.logEvent({ message: 'local-link announce published', port })
                 return { ok: true }
@@ -305,6 +307,53 @@ class LocalLinkFeature extends Feature {
         catch (err) {
             this.logError('publish', err)
             return { ok: false, error: 'announce failed' }
+        }
+    }
+
+    /**
+     * Reports how the announcement proceeds: bonjour-service probes the name first and only then announces
+     * it, and it drops the service without any event if another response already carries the name. Without
+     * these lines "published" is all the log says, however far the announcement got.
+     */
+    watchAnnounce(service) {
+        try {
+            const { instanceName } = this.announcement ?? {}
+            let up = false
+
+            service?.on?.('up', () => {
+                up = true
+                this.logger.logEvent({ message: 'local-link announce up', fqdn: service.fqdn })
+                if (this.service === service)
+                    this.emitEvent({ type: 'announced', instanceName })
+            })
+
+            if (typeof service?.stop === 'function') {
+                const stop = service.stop
+                service.stop = (...args) => {
+                    if (!up && this.service === service)
+                        this.logger.logEvent({ message: 'local-link announce dropped before it was up (name in use?)', fqdn: service.fqdn })
+                    return stop.apply(service, args)
+                }
+            }
+
+            const timer = setTimeout(() => {
+                try {
+                    if (up || this.service !== service)
+                        return
+                    this.logger.logEvent({
+                        message: 'local-link announce not up', fqdn: service.fqdn,
+                        activated: service.activated, published: service.published, destroyed: service.destroyed,
+                        addresses: selectLanAddresses(this.listAddresses()).map(a => `${a.interface}:${a.address}`).join(',')
+                    })
+                }
+                catch (err) {
+                    this.logError('announce check', err)
+                }
+            }, ANNOUNCE_CHECK_MS)
+            timer.unref?.()
+        }
+        catch (err) {
+            this.logError('watchAnnounce', err)
         }
     }
 

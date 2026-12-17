@@ -5,8 +5,8 @@ const net = require('node:net')
 // default accepts private, link-local and loopback sources only.
 
 const DEFAULT_RANGES = [
-    '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', '127.0.0.0/8',
-    'fc00::/7', 'fe80::/10', '::1/128'
+    '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', '127.0.0.0/8', // NOSONAR address ranges are the filter's own policy, not endpoints
+    'fc00::/7', 'fe80::/10', '::1/128' // NOSONAR address ranges are the filter's own policy, not endpoints
 ]
 
 const DEFAULT_FLUSH_INTERVAL_MS = 10000
@@ -166,9 +166,9 @@ function inCidr(addr, cidr) {
 }
 
 const DEFAULT_CIDRS = DEFAULT_RANGES.map(parseCidr)
-const CGNAT = parseCidr('100.64.0.0/10')
-const V4_OTHER = ['0.0.0.0/8', '224.0.0.0/4', '240.0.0.0/4'].map(parseCidr)
-const V6_OTHER = ['::/128', 'ff00::/8'].map(parseCidr)
+const CGNAT = parseCidr('100.64.0.0/10') // NOSONAR address ranges are the filter's own policy, not endpoints
+const V4_OTHER = ['0.0.0.0/8', '224.0.0.0/4', '240.0.0.0/4'].map(parseCidr) // NOSONAR address ranges are the filter's own policy, not endpoints
+const V6_OTHER = ['::/128', 'ff00::/8'].map(parseCidr) // NOSONAR address ranges are the filter's own policy, not endpoints
 
 /** Address class used for aggregated refusal reporting. Never contains the address. */
 function classifyAddress(address) {

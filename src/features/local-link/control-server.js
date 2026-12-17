@@ -250,7 +250,7 @@ class ControlServer {
     /** Destroys every connection (used on renderer reload/destroy, stop and quit). */
     closeAll(reason) {
         try {
-            for (const conn of [...this.connections.values()])
+            for (const conn of this.connections.values())
                 this.destroyConnection(conn, reason)
         }
         catch (err) {

@@ -257,7 +257,7 @@ class LocalLinkFeature extends Feature {
     async announce(a) {
         try {
             if (a === null || a === undefined) {
-                this.withdraw()
+                this.withdraw().catch(err => this.logError('withdraw', err))
                 return { ok: true }
             }
 
@@ -265,7 +265,7 @@ class LocalLinkFeature extends Feature {
             if (error)
                 return { ok: false, error }
 
-            this.withdraw()
+            this.withdraw().catch(err => this.logError('withdraw', err))
             this.announcement = {
                 instanceName: a.instanceName, hostLabel: a.hostLabel, port: a.port ?? this.control.getPort()
             }
@@ -299,7 +299,7 @@ class LocalLinkFeature extends Feature {
             }
             catch (err) {
                 this.onAnnounceError(err)
-                this.destroyBonjour()
+                this.destroyBonjour().catch(e => this.logError('destroyBonjour', e))
                 this.announcement = undefined
                 return { ok: false, error: err?.code ?? 'announce failed' }
             }
@@ -408,41 +408,44 @@ class LocalLinkFeature extends Feature {
      * is out, or after a short timeout.
      */
     destroyBonjour() {
+        let bonjour
         try {
-            const bonjour = this.bonjour
+            bonjour = this.bonjour
             this.bonjour = undefined
             this.service = undefined
-            if (!bonjour)
-                return Promise.resolve()
-
-            return new Promise(resolve => {
-                let done = false
-                let timer
-                const finish = () => {
-                    if (done)
-                        return
-                    done = true
-                    clearTimeout(timer)
-                    try { bonjour.destroy() } catch (err) {
-                        this.logger.logEvent({ message: 'local-link bonjour destroy failed', error: err?.message })
-                    }
-                    resolve()
-                }
-                timer = setTimeout(finish, GOODBYE_TIMEOUT_MS)
-                timer.unref?.()
-                try {
-                    if (typeof bonjour.unpublishAll === 'function')
-                        bonjour.unpublishAll(finish)
-                    else
-                        finish()
-                }
-                catch { finish() }
-            })
         }
         catch (err) {
             this.logError('destroyBonjour', err)
             return Promise.resolve()
         }
+        return bonjour ? this.sendGoodbye(bonjour) : Promise.resolve()
+    }
+
+    /** unpublishAll sends the goodbye records; the sockets are closed once they are out (or after GOODBYE_TIMEOUT_MS). */
+    sendGoodbye(bonjour) {
+        return new Promise(resolve => {
+            let done = false
+            let timer
+            const finish = () => {
+                if (done)
+                    return
+                done = true
+                clearTimeout(timer)
+                try { bonjour.destroy() } catch (err) {
+                    this.logger.logEvent({ message: 'local-link bonjour destroy failed', error: err?.message })
+                }
+                resolve()
+            }
+            timer = setTimeout(finish, GOODBYE_TIMEOUT_MS)
+            timer.unref?.()
+            try {
+                if (typeof bonjour.unpublishAll === 'function')
+                    bonjour.unpublishAll(finish)
+                else
+                    finish()
+            }
+            catch { finish() }
+        })
     }
 
     /** Withdraws the announcement and sends the mDNS goodbye. The returned promise resolves once it is out. */
@@ -466,7 +469,7 @@ class LocalLinkFeature extends Feature {
         try {
             if (!this.announcement)
                 return { ok: false }
-            this.destroyBonjour()
+            this.destroyBonjour().catch(err => this.logError('destroyBonjour', err))
             return this.publish()
         }
         catch (err) {

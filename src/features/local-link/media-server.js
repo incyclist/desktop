@@ -118,69 +118,120 @@ function writeChunk(res, data) {
 }
 
 function endResponse(res) {
-    try {
-        if (res.destroyed)
-            return Promise.resolve(false)
-        return new Promise(resolve => {
-            try {
-                res.once('close', () => resolve(res.writableFinished))
-                res.end()
-            }
-            catch (err) {
-                logModuleError('endResponse.end', err)
-                resolve(false)
-            }
-        })
-    }
-    catch (err) {
-        logModuleError('endResponse', err)
+    if (!res || res.destroyed)
         return Promise.resolve(false)
-    }
+    return new Promise(resolve => {
+        try {
+            res.once('close', () => resolve(res.writableFinished))
+            res.end()
+        }
+        catch (err) {
+            logModuleError('endResponse.end', err)
+            resolve(false)
+        }
+    })
 }
 
 function pipeRange(stream, res, rec) {
-    try {
-        return new Promise(resolve => {
-            let done = false
-            const finish = (ok) => {
-                if (done)
-                    return
-                done = true
-                try {
-                    res.off('close', onClose)
-                    if (!ok)
-                        stream.destroy()
-                }
-                catch (err) { logModuleError('pipeRange.finish', err) }
-                resolve(ok)
-            }
-            const onClose = () => finish(false)
-
+    return new Promise(resolve => {
+        let done = false
+        const finish = (ok) => {
+            if (done)
+                return
+            done = true
             try {
-                res.once('close', onClose)
-                stream.on('data', chunk => {
-                    try { rec.bytes += chunk.length }
-                    catch (err) { logModuleError('pipeRange.data', err) }
-                })
-                stream.once('end', () => finish(true))
-                stream.once('error', () => {
-                    finish(false)
-                    try { res.destroy() }
-                    catch (err) { logModuleError('pipeRange.error', err) }
-                })
-                stream.pipe(res, { end: false })
+                res.off('close', onClose)
+                if (!ok)
+                    stream.destroy()
             }
-            catch (err) {
-                logModuleError('pipeRange.setup', err)
+            catch (err) { logModuleError('pipeRange.finish', err) }
+            resolve(ok)
+        }
+        const onClose = () => finish(false)
+
+        try {
+            res.once('close', onClose)
+            stream.on('data', chunk => {
+                try { rec.bytes += chunk.length }
+                catch (err) { logModuleError('pipeRange.data', err) }
+            })
+            stream.once('end', () => finish(true))
+            stream.once('error', () => {
                 finish(false)
-            }
+                try { res.destroy() }
+                catch (err) { logModuleError('pipeRange.error', err) }
+            })
+            stream.pipe(res, { end: false })
+        }
+        catch (err) {
+            logModuleError('pipeRange.setup', err)
+            finish(false)
+        }
+    })
+}
+
+const validBody = (body) => typeof body === 'string' || (typeof body === 'object' && body !== null)
+
+/** Fills next.documents from the published documents; returns how many were rejected. */
+function collectDocuments(documents, previous, next, now) {
+    let rejected = 0
+    for (const [name, doc] of Object.entries(documents ?? {})) {
+        const body = doc?.body
+        if (!DOCUMENT_NAME.test(name) || !validBody(body)) {
+            rejected++
+            continue
+        }
+        const isText = typeof body === 'string'
+        const buffer = Buffer.from(isText ? body : JSON.stringify(body), 'utf8')
+        const etag = `"${crypto.createHash('sha256').update(buffer).digest('base64url').slice(0, 22)}"`
+        const old = previous.documents.get(name)
+        next.documents.set(name, {
+            buffer, etag,
+            contentType: validContentType(doc.contentType) ?? (isText ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8'),
+            lastModified: old?.etag === etag ? old.lastModified : now,
         })
     }
-    catch (err) {
-        logModuleError('pipeRange', err)
-        try { stream.destroy() } catch { /* ignore */ }
-        return Promise.resolve(false)
+    return rejected
+}
+
+const validHandleEntry = (h, handles) => {
+    const handle = h?.handle
+    return typeof handle === 'string' && HANDLE.test(handle) && !handles.has(handle)
+        && typeof h.path === 'string' && path.isAbsolute(h.path)
+}
+
+/** Fills next.handles; returns the rejected handles (as text). */
+function collectHandles(handles, next) {
+    const rejected = []
+    for (const h of Array.isArray(handles) ? handles : []) {
+        if (!validHandleEntry(h, next.handles)) {
+            rejected.push(String(h?.handle))
+            continue
+        }
+        next.handles.set(h.handle, {
+            path: h.path,
+            contentType: validContentType(h.contentType) ?? EXTENSION_TYPES[path.extname(h.path).toLowerCase()] ?? 'application/octet-stream',
+        })
     }
+    return rejected
+}
+
+const validTokenEntry = (t, seen) =>
+    typeof t?.digest === 'string' && DIGEST.test(t.digest) && typeof t.id === 'string' && t.id !== '' && !seen.has(t.digest)
+
+/** Fills next.tokens; returns the accepted digests and the number of rejected tokens. */
+function collectTokens(tokens, next) {
+    const seen = new Set()
+    let rejectedTokens = 0
+    for (const t of Array.isArray(tokens) ? tokens : []) {
+        if (!validTokenEntry(t, seen)) {
+            rejectedTokens++
+            continue
+        }
+        seen.add(t.digest)
+        next.tokens.push({ digest: t.digest, buffer: Buffer.from(t.digest, 'base64url'), id: t.id })
+    }
+    return { seen, rejectedTokens }
 }
 
 /**
@@ -202,24 +253,11 @@ function parseRange(header, size) {
 
         const ranges = []
         for (const spec of specs) {
-            const r = RANGE_SPEC.exec(spec)
-            if (!r || (r[1] === '' && r[2] === ''))
+            const parsed = parseRangeSpec(spec, size)
+            if (parsed.invalid)
                 return { kind: 'none' }
-
-            if (r[1] === '') {
-                const n = Number(r[2])
-                if (n > 0 && size > 0)
-                    ranges.push([Math.max(0, size - n), size - 1])
-                continue
-            }
-
-            const start = Number(r[1])
-            const end = r[2] === '' ? size - 1 : Number(r[2])
-            if (r[2] !== '' && end < start)
-                return { kind: 'none' }
-            if (start >= size)
-                continue
-            ranges.push([start, Math.min(end, size - 1)])
+            if (parsed.range)
+                ranges.push(parsed.range)
         }
 
         return ranges.length ? { kind: 'ranges', ranges } : { kind: 'unsatisfiable' }
@@ -228,6 +266,26 @@ function parseRange(header, size) {
         logModuleError('parseRange', err)
         return { kind: 'none' }
     }
+}
+
+/** One spec of a Range header: {invalid:true} (serve everything), {range:[start,end]}, or {} (not satisfiable, skipped). */
+function parseRangeSpec(spec, size) {
+    const r = RANGE_SPEC.exec(spec)
+    if (!r || (r[1] === '' && r[2] === ''))
+        return { invalid: true }
+
+    if (r[1] === '') {
+        const n = Number(r[2])
+        return n > 0 && size > 0 ? { range: [Math.max(0, size - n), size - 1] } : {}
+    }
+
+    const start = Number(r[1])
+    const end = r[2] === '' ? size - 1 : Number(r[2])
+    if (r[2] !== '' && end < start)
+        return { invalid: true }
+    if (start >= size)
+        return {}
+    return { range: [start, Math.min(end, size - 1)] }
 }
 
 function stripWeak(etag) {
@@ -514,10 +572,10 @@ class MediaServer {
             this.httpServer = undefined
             this.port = undefined
 
-            for (const r of [...this.active]) {
+            for (const r of this.active) {
                 try { r.abort() } catch (err) { this.logError('stop.abort', err) }
             }
-            for (const s of [...this.sockets]) {
+            for (const s of this.sockets) {
                 try { s.destroy() } catch (err) { this.logError('stop.destroy', err) }
             }
             this.state = emptyState()
@@ -615,54 +673,13 @@ class MediaServer {
 
             const previous = this.state
             const next = emptyState()
-            const rejectedHandles = []
-            let rejectedTokens = 0
-            let rejectedDocuments = 0
-            const now = new Date()
-
-            for (const [name, doc] of Object.entries(input.documents ?? {})) {
-                const body = doc?.body
-                if (!DOCUMENT_NAME.test(name) || (typeof body !== 'string' && (typeof body !== 'object' || body === null))) {
-                    rejectedDocuments++
-                    continue
-                }
-                const isText = typeof body === 'string'
-                const buffer = Buffer.from(isText ? body : JSON.stringify(body), 'utf8')
-                const etag = `"${crypto.createHash('sha256').update(buffer).digest('base64url').slice(0, 22)}"`
-                const old = previous.documents.get(name)
-                next.documents.set(name, {
-                    buffer, etag,
-                    contentType: validContentType(doc.contentType) ?? (isText ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8'),
-                    lastModified: old?.etag === etag ? old.lastModified : now,
-                })
-            }
-
-            for (const h of Array.isArray(input.handles) ? input.handles : []) {
-                const handle = h?.handle
-                if (typeof handle !== 'string' || !HANDLE.test(handle) || next.handles.has(handle)
-                    || typeof h.path !== 'string' || !path.isAbsolute(h.path)) {
-                    rejectedHandles.push(String(handle))
-                    continue
-                }
-                next.handles.set(handle, {
-                    path: h.path,
-                    contentType: validContentType(h.contentType) ?? EXTENSION_TYPES[path.extname(h.path).toLowerCase()] ?? 'application/octet-stream',
-                })
-            }
-
-            const seen = new Set()
-            for (const t of Array.isArray(input.tokens) ? input.tokens : []) {
-                if (typeof t?.digest !== 'string' || !DIGEST.test(t.digest) || typeof t.id !== 'string' || t.id === '' || seen.has(t.digest)) {
-                    rejectedTokens++
-                    continue
-                }
-                seen.add(t.digest)
-                next.tokens.push({ digest: t.digest, buffer: Buffer.from(t.digest, 'base64url'), id: t.id })
-            }
+            const rejectedDocuments = collectDocuments(input.documents, previous, next, new Date())
+            const rejectedHandles = collectHandles(input.handles, next)
+            const { seen, rejectedTokens } = collectTokens(input.tokens, next)
 
             this.state = next
 
-            for (const r of [...this.active]) {
+            for (const r of this.active) {
                 if (r.digest && !seen.has(r.digest))
                     r.abort()
             }
@@ -814,47 +831,12 @@ class MediaServer {
                 return this.reply(res, rec, 404)
 
             const handleMatch = HANDLE_ROUTE.exec(pathname)
-            if (handleMatch) {
-                const [, kind, handle] = handleMatch
-                rec.endpoint = `/${kind}`
-                rec.handle = handle
-
-                if (kind === 't' && isHead)
-                    return this.reply(res, rec, 405, { Allow: 'GET' })
-
-                const file = state.handles.get(handle)
-                if (!file)
-                    return this.reply(res, rec, 404)
-
-                if (this.streamCount() >= this.limits.maxConcurrentStreams)
-                    return this.reply(res, rec, 503, { 'Retry-After': '1' })
-                entry.streaming = true
-
-                const source = await this.openFile(file)
-                if (!source)
-                    return this.reply(res, rec, 410)
-                try {
-                    return await this.serve(req, res, rec, source, isHead, 'private')
-                }
-                finally {
-                    await source.close()
-                }
-            }
+            if (handleMatch)
+                return await this.routeHandle(req, res, rec, entry, state, handleMatch, isHead)
 
             const docMatch = DOCUMENT_ROUTE.exec(pathname)
-            if (docMatch) {
-                rec.endpoint = `/${docMatch[1]}`
-                const doc = state.documents.get(docMatch[1])
-                if (!doc)
-                    return this.reply(res, rec, 404)
-
-                const source = {
-                    size: doc.buffer.length, etag: doc.etag, lastModified: doc.lastModified, contentType: doc.contentType,
-                    createStream: (start, end) => Readable.from([doc.buffer.subarray(start, end + 1)]),
-                    close: async () => { /* in memory */ },
-                }
-                return this.serve(req, res, rec, source, isHead, 'no-store')
-            }
+            if (docMatch)
+                return this.routeDocument(req, res, rec, state, docMatch[1], isHead)
 
             return this.reply(res, rec, 404)
         }
@@ -862,6 +844,49 @@ class MediaServer {
             this.logError('route', err)
             return this.failRequest(res, rec)
         }
+    }
+
+    /** A media handle (`/v/<handle>`, `/t/<handle>`): streams the file, with range support. */
+    async routeHandle(req, res, rec, entry, state, handleMatch, isHead) {
+        const [, kind, handle] = handleMatch
+        rec.endpoint = `/${kind}`
+        rec.handle = handle
+
+        if (kind === 't' && isHead)
+            return this.reply(res, rec, 405, { Allow: 'GET' })
+
+        const file = state.handles.get(handle)
+        if (!file)
+            return this.reply(res, rec, 404)
+
+        if (this.streamCount() >= this.limits.maxConcurrentStreams)
+            return this.reply(res, rec, 503, { 'Retry-After': '1' })
+        entry.streaming = true
+
+        const source = await this.openFile(file)
+        if (!source)
+            return this.reply(res, rec, 410)
+        try {
+            return await this.serve(req, res, rec, source, isHead, 'private')
+        }
+        finally {
+            await source.close()
+        }
+    }
+
+    /** A published document (catalog and the like), served from memory. */
+    routeDocument(req, res, rec, state, name, isHead) {
+        rec.endpoint = `/${name}`
+        const doc = state.documents.get(name)
+        if (!doc)
+            return this.reply(res, rec, 404)
+
+        const source = {
+            size: doc.buffer.length, etag: doc.etag, lastModified: doc.lastModified, contentType: doc.contentType,
+            createStream: (start, end) => Readable.from([doc.buffer.subarray(start, end + 1)]),
+            close: async () => { /* in memory */ },
+        }
+        return this.serve(req, res, rec, source, isHead, 'no-store')
     }
 
     // in-flight responses that stream a handle (documents are not counted)

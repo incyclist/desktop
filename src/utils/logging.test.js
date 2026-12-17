@@ -45,7 +45,7 @@ describe('log filters never throw', () => {
 
     test('restLogFilter drops the event and reports to the console if the lookup throws', () => {
         const err = jest.spyOn(console, 'error').mockImplementation(() => {})
-        jest.spyOn(Array.prototype, 'includes').mockImplementation(() => { throw new Error('boom') })
+        jest.spyOn(Set.prototype, 'has').mockImplementation(() => { throw new Error('boom') })
         expect(restLogFilter('LocalLink', { message: 'x' })).toBe(false)
         expect(err).toHaveBeenCalledWith(expect.stringContaining('boom'))
     })

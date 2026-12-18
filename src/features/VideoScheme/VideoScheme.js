@@ -487,6 +487,20 @@ class VideoScheme  extends Feature {
                 crf = props.crf || 28;
                 preset = 'superfast'
             }
+            let streamEnded = false
+            let finished = false
+            const finish = () => {
+                if (finished)
+                    return
+                finished = true
+                sendEvent('done')
+                if (progress.iv) {
+                    clearInterval(progress.iv)
+                    progress.iv = undefined
+                }
+            }
+            convertStream.on('end', () => { streamEnded = true })
+
             this.ffmpegSupport.ready().then( ()=> {
                 const cmd = ffmpeg(inStream )
                 .addOutputOptions('-movflags +frag_keyframe+empty_moov+default_base_moof')
@@ -503,16 +517,18 @@ class VideoScheme  extends Feature {
                     }
 
                   })
-                .on('end', () => {
-                    sendEvent('done')
-                    if (progress.iv) {
-                        clearInterval(progress.iv)
-                        progress.iv = undefined
-                    }
-                  })
+                .on('end', finish)
                 .on('error', (err) => {
                     if (!this.proc[callId])
                         return;
+
+                    // fluent-ffmpeg reports 'Output stream closed' when the output pipe closes before the
+                    // process 'exit' event arrives. After the converted stream has ended, that is
+                    // the normal end of the file and not a failure.
+                    if (streamEnded && err?.message==='Output stream closed') {
+                        finish()
+                        return
+                    }
                     sendEvent('error',err)
                 });
 

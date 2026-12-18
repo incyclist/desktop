@@ -19,6 +19,9 @@ class DownloadSession extends EventEmitter {
 
         this.isStopped = false;
         this.isStopRequested = false
+        this.isFailed = false
+        this.partFile = undefined
+        this.resume = undefined
         this.props=props;
         this.onWriteStreamClosedHandler = this.onWriteStreamClosed.bind(this)
         this.onWriteStreamErrorHandler = this.onWriteStreamError.bind(this)
@@ -29,13 +32,137 @@ class DownloadSession extends EventEmitter {
         this.isStopped = true;
         if (this.isStopRequested) {
             this.isStopRequested = false
+            this.discardPartFile()
             return
         }
-        this.emit('done')
+        if (this.isFailed) {
+            this.discardPartFile()
+            return
+        }
+        this.finish().catch( err => {
+            this.logger.logEvent({message:'error',fn:'finish()',error:err.message, stack:err.stack })
+        })
     }
     onWriteStreamError() {
         this.isStopped = true;
-        this.emit('error', new Error('Could not save video - error writing to file' ))
+        this.fail(new Error('Could not save video - error writing to file' ))
+    }
+
+    /**
+     * The video is written to a file next to the target (`<file>.part`) and is moved to its name once it is
+     * complete: a download that fails or is stopped never changes or removes a file that existed before.
+     */
+    getPartFile() {
+        return this.fileName ? `${this.fileName}.part` : undefined
+    }
+
+    async finish() {
+        if (this.partFile) {
+            try {
+                await fs.promises.rename(this.partFile, this.fileName)
+            }
+            catch(err) {
+                this.logger.logEvent({message:'error',fn:'finish()',error:err.message, stack:err.stack })
+                this.discardPartFile()
+                this.emit('error', new Error('Could not save video - error writing to file' ))
+                return
+            }
+            this.partFile = undefined
+            await this.removeFile(this.getMetaFile())
+        }
+        this.emit('done')
+    }
+
+    discardPartFile() {
+        const file = this.partFile
+        if (!file)
+            return
+        this.partFile = undefined
+
+        this.removeFile(file).catch( () => {} )
+        this.removeFile(this.getMetaFile()).catch( () => {} )
+    }
+
+    async removeFile(file) {
+        try {
+            await fs.promises.unlink(file)
+        }
+        catch(err) {
+            if (err.code!=='ENOENT')
+                this.logger.logEvent({message:'error',fn:'removeFile()',error:err.message })
+        }
+    }
+
+    /**
+     * A download that was interrupted without the chance to clean up (e.g. the app was terminated) leaves its part
+     * file behind, together with what identifies the version of the video it was loaded from (`<file>.part.json`).
+     * The next download of the file continues there, as long as the server still has that version of the video.
+     */
+    getMetaFile() {
+        return this.fileName ? `${this.fileName}.part.json` : undefined
+    }
+
+    /** @returns the size of the part file and the validator of the video it was loaded from, if it can be continued */
+    async readResume() {
+        if (!this.fileName)
+            return undefined
+        try {
+            const [stat, meta] = await Promise.all([
+                fs.promises.stat(this.getPartFile()),
+                fs.promises.readFile(this.getMetaFile(),'utf8').then(JSON.parse)
+            ])
+            return stat.size>0 && meta?.validator ? { offset:stat.size, validator:meta.validator } : undefined
+        }
+        catch {
+            return undefined
+        }
+    }
+
+    /** a weak ETag can not be used to continue a download (RFC 9110, If-Range) */
+    getValidator(headers) {
+        const etag = headers.etag
+        return (etag && !etag.startsWith('W/')) ? etag : headers['last-modified']
+    }
+
+    async saveValidator(validator) {
+        if (!validator) {
+            await this.removeFile(this.getMetaFile())
+            return
+        }
+        await fs.promises.writeFile(this.getMetaFile(), JSON.stringify({validator}))
+    }
+
+    /** @returns the start and the total size of a partial response ('bytes 100-999/1000') */
+    parseContentRange(headers) {
+        const match = /^bytes (\d+)-\d+\/(\d+)$/.exec(headers['content-range'] ?? '')
+        return match ? { start:Number(match[1]), total:Number(match[2]) } : undefined
+    }
+
+    getResumeHeaders(resume) {
+        return resume ? { 'Range':`bytes=${resume.offset}-`, 'If-Range':resume.validator } : {}
+    }
+
+    /** the server can not (or does not want to) continue the download where it was interrupted */
+    isResumeRefused(res, resume, range) {
+        if (!resume)
+            return false
+        return res.statusCode===416 || (res.statusCode===206 && range?.start!==resume.offset)
+    }
+
+    /** forgets what was loaded so far, the video is loaded from its start */
+    async restartWithoutResume() {
+        this.resume = null
+        await Promise.all([this.removeFile(this.getPartFile()), this.removeFile(this.getMetaFile())])
+    }
+
+    /** marks the download as failed: the partial file is removed as soon as the stream is closed */
+    fail(err) {
+        this.isFailed = true
+        this.emit('error', err)
+        if (this.writeStream)
+            this.closeStream()
+        else
+            this.discardPartFile()
     }
 
 
@@ -51,8 +178,13 @@ class DownloadSession extends EventEmitter {
             
             const client = this.url.startsWith('https://') ? https : http
 
+            if (this.resume===undefined)
+                this.resume = (await this.readResume()) ?? null
+            const resume = this.resume
+            const headers = this.getResumeHeaders(resume)
+
             const fetch = async (url) => new Promise ( done=> {
-                this.request = client.get(url, res=> { 
+                this.request = client.get(url, {headers}, res=> { 
                     done(res) 
                 })
             })
@@ -61,11 +193,23 @@ class DownloadSession extends EventEmitter {
             const res = await fetch(this.url)
 
             try {
+
+                // the server can not (or does not want to) continue the download: the video is loaded from its start
+                const range = res.statusCode===206 ? this.parseContentRange(res.headers) : undefined
+                if (this.isResumeRefused(res, resume, range)) {
+                    this.logger.logEvent({message:'download can not be continued',statusCode:res.statusCode})
+                    res.destroy()
+                    await this.restartWithoutResume()
+                    return this.start()
+                }
+                const isContinued = res.statusCode===206 && range!==undefined
+                if (isContinued)
+                    received = resume.offset
                 
-                const total = res.headers['content-length'] || this.totalSize
+                const total = range?.total ?? (res.headers['content-length'] || this.totalSize)
 
 
-                if (res.statusCode===200) {
+                if (res.statusCode===200 || isContinued) {
                     this.emit('started',this.id)  
                     if (this.props.isStream && this.writeStream) {
                         this.writeStream.off('close',this.onWriteStreamClosedHandler)
@@ -74,8 +218,11 @@ class DownloadSession extends EventEmitter {
                     }
                     else {
                         if (this.fileName) {
-                            this.writeStream = fs.createWriteStream(this.fileName);                        
-                            this.logger.logEvent({message:'create write stream', fileName:this.fileName})                    
+                            this.partFile = this.getPartFile()
+                            if (!isContinued)
+                                await this.saveValidator(this.getValidator(res.headers))
+                            this.writeStream = fs.createWriteStream(this.partFile, isContinued ? {flags:'a'} : undefined);                        
+                            this.logger.logEvent({message:'create write stream', fileName:this.fileName, partFile:this.partFile, continuedAt:isContinued ? received : undefined})                    
                         }
                         else {
                             if (!this.writeStream) {
@@ -154,15 +301,15 @@ class DownloadSession extends EventEmitter {
 
                 res.on('abort',()=>{
                     if (!this.isStopped)
-                        this.emit('error',new Error('aborted'))
+                        this.fail(new Error('aborted'))
                 })
                 res.on('close',()=>{
                     if (!this.isStopped)
-                        this.emit('error',new Error('connection lossed'))
+                        this.fail(new Error('connection lossed'))
                 })
                 res.on('timeout',()=>{
                     if (!this.isStopped)
-                        this.emit('error',new Error('connection timeout'))
+                        this.fail(new Error('connection timeout'))
                 })
 
                 res.on('end', async () => {

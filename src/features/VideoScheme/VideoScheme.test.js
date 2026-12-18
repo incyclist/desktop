@@ -311,6 +311,53 @@ describe ( 'VideoScheme', ()=>{
                 expect(event.sender.send).toHaveBeenCalledWith('video-convert:started:call-1', { mime })
             })
 
+            describe('late "Output stream closed" error', () => {
+                const handler = (name) => cmdMock.on.mock.calls.find(c => c[0]===name)[1]
+                const sentKeys = () => event.sender.send.mock.calls.map(c => c[0])
+
+                test('after the converted stream ended: sends done, no error', async () => {
+                    await startConversion({ progressInterval: 1 })
+                    const convertStream = cmdMock.pipe.mock.calls[0][0]
+                    const clear = jest.spyOn(global, 'clearInterval')
+
+                    convertStream.emit('end')
+                    handler('error')(new Error('Output stream closed'))
+
+                    expect(sentKeys()).toContain('video-convert:done:call-1')
+                    expect(sentKeys()).not.toContain('video-convert:error:call-1')
+                    expect(clear).toHaveBeenCalled()
+                })
+
+                test('done is sent once when the process end event follows', async () => {
+                    await startConversion({})
+                    const convertStream = cmdMock.pipe.mock.calls[0][0]
+
+                    convertStream.emit('end')
+                    handler('error')(new Error('Output stream closed'))
+                    handler('end')()
+
+                    expect(sentKeys().filter(k => k==='video-convert:done:call-1')).toHaveLength(1)
+                })
+
+                test('before the stream ended: still reported as error', async () => {
+                    await startConversion({})
+
+                    handler('error')(new Error('Output stream closed'))
+
+                    expect(sentKeys()).toContain('video-convert:error:call-1')
+                    expect(sentKeys()).not.toContain('video-convert:done:call-1')
+                })
+
+                test('another error after the stream ended: still reported as error', async () => {
+                    await startConversion({})
+                    cmdMock.pipe.mock.calls[0][0].emit('end')
+
+                    handler('error')(new Error('ffmpeg exited with code 1'))
+
+                    expect(sentKeys()).toContain('video-convert:error:call-1')
+                })
+            })
+
             test('includes AAC audio when requested', async () => {
                 await startConversion({ audio: true })
 

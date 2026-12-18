@@ -3,7 +3,7 @@ const { defineLogEventMethod } = require ('../../utils')
 const { getFileInfo,serveFile,isTrue,ipcResponse,getCpuInfo, ipcHandle,ipcCall,ipcSendEvent  } = require('../utils')
 const { EventLogger } = require('gd-eventlog')
 const fs = require('fs');
-const {  PassThrough } = require('stream');
+const {  PassThrough, Transform } = require('stream');
 const ffmpeg = require('fluent-ffmpeg');
 const Mp4Frag = require('mp4frag');
 const FfmpegSupport = require('./ffmpeg')
@@ -27,6 +27,9 @@ const toFileUrl = (outFile) => (outFile.startsWith('/') ? 'file://' : 'file:///'
 const debug  = process.env.DEBUG;
 
 const DEFAULT_PRESET = 'veryfast'
+// seconds of converted video that may wait in the queue for the player before the conversion is paused
+const DEFAULT_MAX_QUEUED_SECONDS = 600
+
 const DEFAULT_CRF = 25;
 const AUDIO_CODEC = 'aac'
 const AUDIO_BITRATE = '128k'
@@ -94,6 +97,34 @@ class ConversionEmitter extends EventEmitter {
 
 }
 
+
+/**
+ * Pass-through that can hold back its input: while closed, the chunk being processed is
+ * passed on but the next one is not requested, so the source stream stops being read.
+ */
+function createGate() {
+    let closed = false
+    let pending
+    const gate = new Transform({
+        transform(chunk, _enc, cb) {
+            this.push(chunk)
+            if (closed)
+                pending = cb
+            else
+                cb()
+        }
+    })
+    gate.close = () => { closed = true }
+    gate.open = () => {
+        closed = false
+        const cb = pending
+        pending = undefined
+        if (cb)
+            cb()
+    }
+    gate.isClosed = () => closed
+    return gate
+}
 
 class VideoScheme  extends Feature {
     static instance = undefined
@@ -466,13 +497,18 @@ class VideoScheme  extends Feature {
         try {
             const outFile = filename.replace(`.${ext}`,'.mp4')
             const inStream = fs.createReadStream(filename);
+            const gate = createGate();
+            inStream.pipe(gate)
             const convertStream = new PassThrough();
             const mp4frag = new Mp4Frag();
 
             const progress = {
                 iv: undefined, 
-                info: undefined
+                info: undefined,
+                gate,
+                inStream
             }
+            const maxQueued = Number(props.maxQueuedSeconds) > 0 ? Number(props.maxQueuedSeconds) : DEFAULT_MAX_QUEUED_SECONDS
 
             if (this.proc[callId])
                 this.stop( event,callId);
@@ -488,7 +524,7 @@ class VideoScheme  extends Feature {
                 preset = 'superfast'
             }
             this.ffmpegSupport.ready().then( ()=> {
-                const cmd = ffmpeg(inStream )
+                const cmd = ffmpeg(gate)
                 .addOutputOptions('-movflags +frag_keyframe+empty_moov+default_base_moof')
                 .videoCodec('libx264')   //libx264
                 .format('mp4')
@@ -545,7 +581,7 @@ class VideoScheme  extends Feature {
             if (props.stream || !props.file) {
 
                 mp4frag.on('initialized',(_info)=>{
-                    this.segments[callId] = { progress: 0, segments:[]};
+                    this.segments[callId] = { progress: 0, segments:[], queuedSeconds:0, maxQueued, gate };
     
                     const segInfo = this.segments[callId];
                     const info = { start:0, size: mp4frag.initialization.length, data:mp4frag.initialization};
@@ -569,6 +605,9 @@ class VideoScheme  extends Feature {
     
                     segInfo.segments.push(info);
                     segInfo.progress += info.size;
+                    segInfo.queuedSeconds += duration||0
+                    if (segInfo.queuedSeconds >= segInfo.maxQueued)
+                        segInfo.gate.close()
                     //sendEvent('segment',segment.segment)
                     //console.log('segment',segInfo.progress, info,segment, segment.length)
                 })
@@ -619,6 +658,9 @@ class VideoScheme  extends Feature {
         }
 
         if ( this.progress[sessionid] ) {
+            // a held-back input must not keep the file open
+            this.progress[sessionid].gate?.open()
+            this.progress[sessionid].inStream?.destroy()
             if( this.progress[sessionid].iv ) {
                 clearInterval(this.progress[sessionid].iv)
             }
@@ -676,6 +718,10 @@ class VideoScheme  extends Feature {
 
             const send = () =>{
                 const segment = segments.shift();
+                segInfo.queuedSeconds = Math.max(0, (segInfo.queuedSeconds??0) - (segment.duration||0))
+                // resume at half the limit, so the conversion does not stop and start with every segment
+                if (segInfo.gate?.isClosed() && segInfo.queuedSeconds <= segInfo.maxQueued/2)
+                    segInfo.gate.open()
                 done(segment.data.toString('hex'))
 
             }
@@ -762,5 +808,7 @@ class VideoScheme  extends Feature {
     
 
 }
+
+VideoScheme.createGate = createGate
 
 module.exports = VideoScheme

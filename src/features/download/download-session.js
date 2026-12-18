@@ -38,7 +38,9 @@ class DownloadSession extends EventEmitter {
             this.discardPartFile()
             return
         }
-        this.finish()
+        this.finish().catch( err => {
+            this.logger.logEvent({message:'error',fn:'finish()',error:err.message, stack:err.stack })
+        })
     }
     onWriteStreamError() {
         this.isStopped = true;

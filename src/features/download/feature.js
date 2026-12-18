@@ -97,6 +97,9 @@ class DownloadManager extends Feature{
 
         IpcDownloadSession.init(spec.downloadManager.session)  
 
+        // downloads are written to <file>.part and moved to <file> when complete
+        spec.registerFeatures(['download.partfile'])
+
     }
 
 

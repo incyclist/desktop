@@ -19,6 +19,8 @@ class DownloadSession extends EventEmitter {
 
         this.isStopped = false;
         this.isStopRequested = false
+        this.isFailed = false
+        this.partFile = undefined
         this.props=props;
         this.onWriteStreamClosedHandler = this.onWriteStreamClosed.bind(this)
         this.onWriteStreamErrorHandler = this.onWriteStreamError.bind(this)
@@ -29,13 +31,64 @@ class DownloadSession extends EventEmitter {
         this.isStopped = true;
         if (this.isStopRequested) {
             this.isStopRequested = false
+            this.discardPartFile()
             return
         }
-        this.emit('done')
+        if (this.isFailed) {
+            this.discardPartFile()
+            return
+        }
+        this.finish()
     }
     onWriteStreamError() {
         this.isStopped = true;
-        this.emit('error', new Error('Could not save video - error writing to file' ))
+        this.fail(new Error('Could not save video - error writing to file' ))
+    }
+
+    /**
+     * The video is written to a file next to the target (`<file>.part`) and is moved to its name once it is
+     * complete: a download that fails or is stopped never changes or removes a file that existed before.
+     */
+    getPartFile() {
+        return this.fileName ? `${this.fileName}.part` : undefined
+    }
+
+    async finish() {
+        if (this.partFile) {
+            try {
+                await fs.promises.rename(this.partFile, this.fileName)
+            }
+            catch(err) {
+                this.logger.logEvent({message:'error',fn:'finish()',error:err.message, stack:err.stack })
+                this.discardPartFile()
+                this.emit('error', new Error('Could not save video - error writing to file' ))
+                return
+            }
+            this.partFile = undefined
+        }
+        this.emit('done')
+    }
+
+    discardPartFile() {
+        const file = this.partFile
+        if (!file)
+            return
+        this.partFile = undefined
+
+        fs.promises.unlink(file).catch( err => {
+            if (err.code!=='ENOENT')
+                this.logger.logEvent({message:'error',fn:'discardPartFile()',error:err.message })
+        })
+    }
+
+    /** marks the download as failed: the partial file is removed as soon as the stream is closed */
+    fail(err) {
+        this.isFailed = true
+        this.emit('error', err)
+        if (this.writeStream)
+            this.closeStream()
+        else
+            this.discardPartFile()
     }
 
 
@@ -74,8 +127,9 @@ class DownloadSession extends EventEmitter {
                     }
                     else {
                         if (this.fileName) {
-                            this.writeStream = fs.createWriteStream(this.fileName);                        
-                            this.logger.logEvent({message:'create write stream', fileName:this.fileName})                    
+                            this.partFile = this.getPartFile()
+                            this.writeStream = fs.createWriteStream(this.partFile);                        
+                            this.logger.logEvent({message:'create write stream', fileName:this.fileName, partFile:this.partFile})                    
                         }
                         else {
                             if (!this.writeStream) {
@@ -154,15 +208,15 @@ class DownloadSession extends EventEmitter {
 
                 res.on('abort',()=>{
                     if (!this.isStopped)
-                        this.emit('error',new Error('aborted'))
+                        this.fail(new Error('aborted'))
                 })
                 res.on('close',()=>{
                     if (!this.isStopped)
-                        this.emit('error',new Error('connection lossed'))
+                        this.fail(new Error('connection lossed'))
                 })
                 res.on('timeout',()=>{
                     if (!this.isStopped)
-                        this.emit('error',new Error('connection timeout'))
+                        this.fail(new Error('connection timeout'))
                 })
 
                 res.on('end', async () => {

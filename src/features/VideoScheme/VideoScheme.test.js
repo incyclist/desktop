@@ -311,6 +311,90 @@ describe ( 'VideoScheme', ()=>{
                 expect(event.sender.send).toHaveBeenCalledWith('video-convert:started:call-1', { mime })
             })
 
+            describe('back-pressure', () => {
+                // starts a conversion and returns a function that adds a converted segment of the given duration
+                const start = async (props = {}) => {
+                    const outPipe = jest.fn()
+                    cmdMock.pipe = jest.fn().mockReturnValue({ pipe: outPipe })
+                    await startConversion(props)
+                    const mp4frag = outPipe.mock.calls[0][0]
+                    Object.defineProperty(mp4frag, 'initialization', { value: Buffer.from('init') })
+                    Object.defineProperty(mp4frag, 'mime', { value: 'video/mp4' })
+                    mp4frag.emit('initialized')
+                    return (duration) => mp4frag.emit('segment', { segment: Buffer.from('seg'), duration, sequence: 1, timestamp: 0, keyframe: true })
+                }
+                const gate = () => v.progress['call-1'].gate
+
+                test('holds the input back once 10 minutes of video are waiting for the player', async () => {
+                    const add = await start()
+
+                    add(300)
+                    expect(gate().isClosed()).toBe(false)
+                    add(300)
+                    expect(gate().isClosed()).toBe(true)
+                })
+
+                test('the limit can be set with maxQueuedSeconds', async () => {
+                    const add = await start({ maxQueuedSeconds: 20 })
+
+                    add(10)
+                    expect(gate().isClosed()).toBe(false)
+                    add(10)
+                    expect(gate().isClosed()).toBe(true)
+                })
+
+                test('resumes when next() has drained the queue to half the limit', async () => {
+                    const add = await start({ maxQueuedSeconds: 20 })
+                    add(10); add(10)
+                    expect(gate().isClosed()).toBe(true)
+
+                    await v.next('call-1')   // init segment, no duration
+                    expect(gate().isClosed()).toBe(true)
+                    await v.next('call-1')   // 10 s left = half
+                    expect(gate().isClosed()).toBe(false)
+                })
+
+                test('next() still answers while the conversion is held back', async () => {
+                    const add = await start({ maxQueuedSeconds: 10 })
+                    add(10)
+                    expect(gate().isClosed()).toBe(true)
+
+                    await expect(v.next('call-1')).resolves.toEqual(expect.any(String))
+                    await expect(v.next('call-1')).resolves.toEqual(expect.any(String))
+                })
+
+                test('stop() releases a held-back input and closes the file', async () => {
+                    const add = await start({ maxQueuedSeconds: 10 })
+                    add(10)
+                    const g = gate()
+                    const inStream = v.progress['call-1'].inStream
+                    v.proc['call-1'] = { kill: jest.fn() }
+
+                    v.stop({ sender: { send: jest.fn() } }, 'x', 'call-1')
+
+                    expect(g.isClosed()).toBe(false)
+                    expect(inStream.destroyed).toBe(true)
+                })
+
+                test('the gate stops reading its source while closed and passes data again when opened', async () => {
+                    const { PassThrough } = require('stream')
+                    const source = new PassThrough({ highWaterMark: 1 })
+                    const g = require('./VideoScheme').createGate()
+                    const out = []
+                    g.on('data', c => out.push(c.toString()))
+                    source.pipe(g)
+
+                    g.close()
+                    source.write('a'); source.write('b'); source.write('c')
+                    await new Promise(r => setImmediate(r))
+                    expect(out).toEqual(['a'])
+
+                    g.open()
+                    await new Promise(r => setImmediate(r))
+                    expect(out.join('')).toContain('b')
+                })
+            })
+
             describe('late "Output stream closed" error', () => {
                 const handler = (name) => cmdMock.on.mock.calls.find(c => c[0]===name)[1]
                 const sentKeys = () => event.sender.send.mock.calls.map(c => c[0])

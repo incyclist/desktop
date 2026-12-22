@@ -19,6 +19,7 @@ const DirectConnect = require('./direct-connect').getInstance()
 const Crypto = require('./crypto').getInstance()
 const Fetch = require('./fetch').getInstance()
 const LocalLink = require('./local-link').getInstance()
+const Archive = require('./archive').getInstance()
 const {ObserverHandler} = require('./utils/observer')
 
 function initFeaturesApp( props ) {
@@ -46,6 +47,7 @@ function initFeaturesApp( props ) {
     Crypto.register(props);
     Fetch.register(props);
     LocalLink.register(props);
+    Archive.register(props);
 
 }
 
@@ -87,6 +89,7 @@ function initFeaturesWeb( electron,ipcRenderer) {
     DirectConnect.registerRenderer(electron,ipcRenderer);
     Fetch.registerRenderer(electron,ipcRenderer);
     LocalLink.registerRenderer(electron,ipcRenderer);
+    Archive.registerRenderer(electron,ipcRenderer);
 
 
     electron.skipInstallUpdate = ()=> {

@@ -63,7 +63,10 @@ class MainWindow {
                 webSecurity:false, 
                 contextIsolation: false,
                 nodeIntegration: true,
-                preload: this.preloadUrl
+                preload: this.preloadUrl,
+                // a ride continues while the window is minimised or covered: without this, timers only run once
+                // per minute then, so that position, dashboard and the slope of the trainer are hardly updated
+                backgroundThrottling: false
             } 
         })
         this.win.removeMenu();

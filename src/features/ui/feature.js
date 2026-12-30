@@ -38,6 +38,11 @@ class NativeUISupport extends Feature {
     return true;
   }
 
+  // the UI enables this while the rider is riding, see MainWindow.setRunInBackground()
+  setRunInBackground(enabled) {
+    app.incyclistApp.getMainWindow()?.setRunInBackground(enabled===true)
+  }
+
   toggleFullScreen(){
     try {
       const win = app.incyclistApp.getWindowManager().getActiveWindow()
@@ -148,6 +153,7 @@ class NativeUISupport extends Feature {
 
     ipcHandle('ui-disableScreensaver',this.disableScreensaver.bind(this),ipcMain)
     ipcHandle('ui-enableScreensaver',this.enableScreensaver.bind(this),ipcMain)
+    ipcHandleNoResponse('ui-setRunInBackground',this.setRunInBackground.bind(this),ipcMain)
     ipcHandle('ui-toggleFullScreen',this.toggleFullScreen.bind(this),ipcMain)
     ipcHandle('ui-quit',this.quitRequest.bind(this),ipcMain)
     ipcHandle('ui-take-screenshot',this.takeScreenshot.bind(this),ipcMain)
@@ -170,6 +176,7 @@ class NativeUISupport extends Feature {
     spec.ui={}
     spec.ui.disableScreensaver   = ipcCall('ui-disableScreensaver',ipcRenderer)        
     spec.ui.enableScreensaver    = ipcCall('ui-enableScreensaver',ipcRenderer)        
+    spec.ui.setRunInBackground   = ipcCallNoResponse('ui-setRunInBackground',ipcRenderer)
     spec.ui.toggleFullScreen     = ipcCall('ui-toggleFullScreen',ipcRenderer)
     spec.ui.quit                 = ipcCall('ui-quit',ipcRenderer)
     spec.ui.takeScreenshot       = ipcCall('ui-take-screenshot',ipcRenderer)
@@ -184,6 +191,7 @@ class NativeUISupport extends Feature {
     spec.registerFeatures( [
         'shell.showItemInFolder', 'shell.openPath', 'shell.openExternal', 'shell.beep', 
         'ui.screensaver','ui.toggleFullSccreen', 'ui.toggleFullScreen', 'ui.quit', 'ui.screenshot','ui.confirmExit',
+        'ui.runInBackground',
         'ipc.broadcast'
     ] )
   }

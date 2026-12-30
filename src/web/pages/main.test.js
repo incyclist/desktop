@@ -55,6 +55,24 @@ describe('MainWindow', () => {
         });
     });
 
+    describe('setRunInBackground', () => {
+        it.each([[true, false], [false, true]])('%s: sets the background throttling to %s', (enabled, throttling) => {
+            const mw = createInstance();
+            mw.win.isDestroyed = () => false;
+            mw.win.webContents.setBackgroundThrottling = jest.fn();
+
+            mw.setRunInBackground(enabled);
+
+            expect(mw.win.webContents.setBackgroundThrottling).toHaveBeenCalledWith(throttling);
+        });
+
+        it('does not throw once the window is closed', () => {
+            const mw = createInstance();
+            mw.win = undefined;
+            expect(() => mw.setRunInBackground(true)).not.toThrow();
+        });
+    });
+
     describe('confirmClose', () => {
         it('marks the window as confirmed and calls the normal close() (not destroy())', () => {
             const mw = createInstance();

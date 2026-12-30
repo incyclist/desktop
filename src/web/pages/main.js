@@ -63,10 +63,7 @@ class MainWindow {
                 webSecurity:false, 
                 contextIsolation: false,
                 nodeIntegration: true,
-                preload: this.preloadUrl,
-                // a ride continues while the window is minimised or covered: without this, timers only run once
-                // per minute then, so that position, dashboard and the slope of the trainer are hardly updated
-                backgroundThrottling: false
+                preload: this.preloadUrl
             } 
         })
         this.win.removeMenu();
@@ -211,6 +208,19 @@ class MainWindow {
             e.preventDefault()
             this.send( 'app-event',{component:'app',closing:true })
         }
+    }
+
+    /**
+     * Chromium slows down a window that is minimised or covered: timers only run once per minute and videos are
+     * paused. A ride has to continue at normal speed, but only then, as this costs CPU.
+     *
+     * Allowing it again while the window is hidden only has an effect once the window is hidden the next time
+     */
+    setRunInBackground(enabled) {
+        if (!this.win || this.win.isDestroyed())
+            return
+        this.logger.logEvent({message:'run in background', enabled})
+        this.win.webContents.setBackgroundThrottling(!enabled)
     }
 
     confirmClose() {

@@ -210,6 +210,19 @@ class MainWindow {
         }
     }
 
+    /**
+     * Chromium slows down a window that is minimised or covered: timers only run once per minute and videos are
+     * paused. A ride has to continue at normal speed, but only then, as this costs CPU.
+     *
+     * Allowing it again while the window is hidden only has an effect once the window is hidden the next time
+     */
+    setRunInBackground(enabled) {
+        if (!this.win || this.win.isDestroyed())
+            return
+        this.logger.logEvent({message:'run in background', enabled})
+        this.win.webContents.setBackgroundThrottling(!enabled)
+    }
+
     confirmClose() {
         this.confirmed = true;
         this.win?.close()

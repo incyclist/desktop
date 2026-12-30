@@ -145,3 +145,26 @@ describe('NativeUISupport.toggleFullScreen', () => {
     })
 
 })
+
+describe('NativeUISupport.setRunInBackground', () => {
+
+    let instance
+
+    beforeEach(() => {
+        instance = NativeUISupport.getInstance()
+        app.incyclistApp = { getMainWindow: jest.fn() }
+    })
+
+    test.each([[true, true], [false, false], [undefined, false]])('%s is passed to the main window as %s', (value, expected) => {
+        const mainWindow = { setRunInBackground: jest.fn() }
+        app.incyclistApp.getMainWindow.mockReturnValue(mainWindow)
+
+        instance.setRunInBackground(value)
+
+        expect(mainWindow.setRunInBackground).toHaveBeenCalledWith(expected)
+    })
+
+    test('does not throw when there is no main window', () => {
+        expect(() => instance.setRunInBackground(true)).not.toThrow()
+    })
+})

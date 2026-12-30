@@ -1,5 +1,5 @@
 const {EventLogger,ConsoleAdapter,FileAdapter}= require('gd-eventlog')
-const { app,globalShortcut,ipcMain,crashReporter,electron,Menu,powerSaveBlocker } =  require('electron');
+const { app,globalShortcut,ipcMain,crashReporter,Menu,powerSaveBlocker } =  require('electron');
 const EventEmitter = require('node:events');
 const path = require('node:path')
 const axios = require('axios')
@@ -279,7 +279,7 @@ class IncyclistApp
         // shielding with try/catch to avoid loops due to exceptions in log library
         try {
         
-            if (!electron?.incyclistApp?.logger)
+            if (!this.logger)
                 console.error('+++++++++++++++++++++++++++++++++',err); 
             else     
                 this.logger.logEvent( {message: 'unhandled exception', error:err.message, stack: err.stack})

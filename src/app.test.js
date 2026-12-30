@@ -328,3 +328,42 @@ describe('IncyclistApp - session-created event', () => {
         expect(incyclistApp.logger.setGlobal).toHaveBeenCalledWith({ session: 'abc' })
     })
 })
+
+describe('IncyclistApp - unhandled errors', () => {
+
+    let consoleError
+
+    beforeEach(() => {
+        consoleError = jest.spyOn(console, 'error').mockImplementation(() => {})
+    })
+
+    afterEach(() => {
+        consoleError.mockRestore()
+    })
+
+    test('are written to the log', () => {
+        const incyclistApp = Object.create(IncyclistApp.prototype)
+        incyclistApp.logger = { logEvent: jest.fn() }
+        const err = new Error('boom')
+
+        incyclistApp.logUnhandledError(err)
+
+        expect(incyclistApp.logger.logEvent).toHaveBeenCalledWith({ message: 'unhandled exception', error: 'boom', stack: err.stack })
+        expect(consoleError).not.toHaveBeenCalled()
+    })
+
+    test('are written to the console if there is no logger yet', () => {
+        const incyclistApp = Object.create(IncyclistApp.prototype)
+
+        incyclistApp.logUnhandledError(new Error('boom'))
+
+        expect(consoleError).toHaveBeenCalled()
+    })
+
+    test('an exception in the logger does not cause another unhandled error', () => {
+        const incyclistApp = Object.create(IncyclistApp.prototype)
+        incyclistApp.logger = { logEvent: jest.fn(() => { throw new Error('logger failed') }) }
+
+        expect(() => incyclistApp.logUnhandledError(new Error('boom'))).not.toThrow()
+    })
+})

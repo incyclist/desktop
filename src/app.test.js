@@ -321,7 +321,7 @@ describe('IncyclistApp - activate event (macOS)', () => {
     beforeEach(() => {
         incyclistApp = Object.create(IncyclistApp.prototype)
         incyclistApp.logger = { logEvent: jest.fn() }
-        incyclistApp.windowManager = { restoreMainWindow: jest.fn(), createMainWindow: jest.fn() }
+        incyclistApp.windowManager = { restoreMainWindow: jest.fn(), createMainWindow: jest.fn(), isMainWindowMinimized: jest.fn(() => false) }
     })
 
     test('brings back the main window if no window is visible, but never creates one', () => {
@@ -331,7 +331,15 @@ describe('IncyclistApp - activate event (macOS)', () => {
         expect(incyclistApp.windowManager.createMainWindow).not.toHaveBeenCalled()
     })
 
-    test('does nothing if a window is visible', () => {
+    test('brings back a minimised main window, even if another window is visible', () => {
+        incyclistApp.windowManager.isMainWindowMinimized.mockReturnValue(true)
+
+        incyclistApp.onActive(true)
+
+        expect(incyclistApp.windowManager.restoreMainWindow).toHaveBeenCalledTimes(1)
+    })
+
+    test('does nothing if the main window is not minimised and a window is visible', () => {
         incyclistApp.onActive(true)
 
         expect(incyclistApp.windowManager.restoreMainWindow).not.toHaveBeenCalled()

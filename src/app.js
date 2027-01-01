@@ -429,8 +429,9 @@ class IncyclistApp
 
         // The dock icon was clicked while the window is minimised or hidden: macOS does not bring it back itself.
         // Never create a window here: macOS also sends this event (several times) while the app is starting, and
-        // closing the main window quits the app
-        if (!hasVisibleWindows)
+        // closing the main window quits the app.
+        // hasVisibleWindows can be true although the main window is minimised (e.g. separate developer tools window)
+        if (!hasVisibleWindows || this.windowManager.isMainWindowMinimized())
             this.windowManager.restoreMainWindow()
     
     }

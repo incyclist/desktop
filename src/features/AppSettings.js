@@ -362,12 +362,17 @@ class AppSettings {
     async fileSync() {
         if ( this.settings && this.state.dirty ) {
             let fName =   this.getSettingsFileName();
+            // reset before saving, so that changes made during the save are not lost
+            this.state.dirty = false;
+            let success = false;
             try {
-                const success = await this.saveJSON(this.settings,fName)
-                if (success)
-                    this.state.dirty = false;
+                success = await this.saveJSON(this.settings,fName)
             }
             catch {}
+
+            // the next sync will try again
+            if (!success)
+                this.state.dirty = true;
         }
     }
 
@@ -411,20 +416,30 @@ class AppSettings {
             }
         }
 
+        let success = false
         do {
             const d = this.saveQueue[fileName][0]
             this.saveQueue[fileName].splice(0,1);
             try {
-                await this.doSaveJSON(d,fileName)
+                success = await this.doSaveJSON(d,fileName)
             }
             catch(err) {
+                success = false
                 this.logger.logEvent({message:'error',fn:'saveJSON',errror:err.message||err})
             }
         }
         while (this.saveQueue[fileName].length>0)
 
-        return true;
+        return success;
 
+    }
+
+    // a failed save is repeated every few seconds: only log the first one of identical errors
+    logSaveError(err) {
+        if (err.message === this.prevSaveError)
+            return;
+        this.prevSaveError = err.message
+        this.logger.logEvent({message:'JSON save error',error:err.message,stack:err.stack})
     }
 
     doSaveJSON(data,fileName) {
@@ -475,7 +490,7 @@ class AppSettings {
                 this.fs.writeFile(fileName,str,{encoding:'utf8',flag:'w'},(error)=>{
                     
                     if (error) { 
-                        this.logger.logEvent({message:'JSON save error',error:error.message})
+                        this.logSaveError(error)
     
                         deleteFile(fileName);
                         
@@ -491,16 +506,17 @@ class AppSettings {
                         // must not throw (e.g. file locked by a virus scanner): saveJSONBusy would never be
                         // reset, and all further saves would be dropped
                         deleteFile(bakFile);
+                        this.prevDataStr = dataStr
+                        this.prevSaveError = undefined
                     }
-                    this.prevDataStr = dataStr
                     this.state.saveJSONBusy = false;
                     if ( process.env.DEBUG) this.logger.log('saveJSON done',fileName)
-                    resolve(true);
+                    resolve(!error);
     
                 })
             }
             catch ( err) {
-                this.logger.logEvent({message:'JSON save error',error:err.message,stack:err.stack})
+                this.logSaveError(err)
                 this.state.saveJSONBusy = false;
                 resolve(false);
             }

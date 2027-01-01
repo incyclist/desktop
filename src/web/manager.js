@@ -54,6 +54,9 @@ class WindowManager {
     }
 
     restoreMainWindow() {
+        this.app.logger?.logEvent({message:'restore main window', open:Boolean(this.mainWindow?.win),
+            ready:Boolean(this.mainWindow?.isReady), minimized:Boolean(this.mainWindow?.win?.isMinimized())})
+
         // not while the page is still loading: the loading screen is shown until then
         if (!this.mainWindow?.win || !this.mainWindow.isReady)
             return;

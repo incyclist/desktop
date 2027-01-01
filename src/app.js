@@ -425,7 +425,7 @@ class IncyclistApp
 
 
     onActive(hasVisibleWindows) {
-        this.logger.logEvent({message:'app event',event:'active'})
+        this.logger.logEvent({message:'app event',event:'active',hasVisibleWindows})
 
         // The dock icon was clicked while the window is minimised or hidden: macOS does not bring it back itself.
         // Never create a window here: macOS also sends this event (several times) while the app is starting, and

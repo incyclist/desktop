@@ -314,6 +314,37 @@ describe('IncyclistApp - quit sequence', () => {
     })
 })
 
+describe('IncyclistApp - activate event (macOS)', () => {
+
+    let incyclistApp
+
+    beforeEach(() => {
+        incyclistApp = Object.create(IncyclistApp.prototype)
+        incyclistApp.logger = { logEvent: jest.fn() }
+        incyclistApp.windowManager = { hasMainWindow: jest.fn(() => true), createMainWindow: jest.fn() }
+    })
+
+    test('does not create a window while the app is still starting', () => {
+        incyclistApp.windowManager.hasMainWindow.mockReturnValue(false)
+
+        incyclistApp.onActive(false)
+
+        expect(incyclistApp.windowManager.createMainWindow).not.toHaveBeenCalled()
+    })
+
+    test('re-creates the main window after the startup, if no window is visible', () => {
+        incyclistApp.onActive(false)
+
+        expect(incyclistApp.windowManager.createMainWindow).toHaveBeenCalledTimes(1)
+    })
+
+    test('does nothing if a window is visible', () => {
+        incyclistApp.onActive(true)
+
+        expect(incyclistApp.windowManager.createMainWindow).not.toHaveBeenCalled()
+    })
+})
+
 describe('IncyclistApp - session-created event', () => {
 
     test('does not log the electron session object (it would replace the session id of the log)', () => {

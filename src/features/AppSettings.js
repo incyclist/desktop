@@ -488,8 +488,9 @@ class AppSettings {
                         }
                     }
                     else {
-                        if ( this.fs.existsSync(bakFile))
-                            this.fs.unlinkSync(bakFile);
+                        // must not throw (e.g. file locked by a virus scanner): saveJSONBusy would never be
+                        // reset, and all further saves would be dropped
+                        deleteFile(bakFile);
                     }
                     this.prevDataStr = dataStr
                     this.state.saveJSONBusy = false;

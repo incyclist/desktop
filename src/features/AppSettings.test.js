@@ -240,6 +240,34 @@ describe('AppSettings',()=> {
 
     })
 
+    describe('doSaveJSON',()=>{
+
+        test('temp file cannot be deleted -> further saves still work',async ()=>{
+            const s = new AppSettings()
+            s.logger = {logEvent:jest.fn()}
+
+            fs.existsSync.mockReturnValue(true)
+            fs.unlinkSync.mockImplementation( ()=>{ throw new Error('EBUSY: resource busy or locked') })
+            // as with the real fs, an exception in the callback does not reach the caller of writeFile
+            fs.writeFile.mockImplementation( (_name,_data,_opts,done)=>{
+                setImmediate( ()=>{ try { done(null) } catch { /* unhandled exception */ } })
+            })
+
+            try {
+                await s.saveJSON({uuid:'1'},'settings.json')
+                expect(s.state.saveJSONBusy).toBe(false)
+
+                await s.saveJSON({uuid:'1',stats:{launches:1}},'settings.json')
+                expect(JSON.parse(fs.writeFile.mock.lastCall[1])).toEqual({uuid:'1',stats:{launches:1}})
+            }
+            finally {
+                fs.existsSync.mockReset()
+                fs.unlinkSync.mockReset()
+                fs.writeFile.mockReset()
+            }
+        })
+    })
+
     describe('getUuidFromFile',()=>{
 
         test( 'file contains a uuid',()=>{

@@ -46,6 +46,10 @@ class WindowManager {
     }
 
     createMainWindow() {
+        // every main window runs a complete app (incl. device connections), so there must never be a second one
+        if (this.mainWindow?.win)
+            return;
+
         this.mainWindow = new MainWindow(this.app);        
     }
 

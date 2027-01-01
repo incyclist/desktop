@@ -429,7 +429,9 @@ class IncyclistApp
 
         // On macOS it's common to re-create a window in the app when the
         // dock icon is clicked and there are no other windows open.
-        if (!hasVisibleWindows)
+        // macOS also sends this event (several times) while the app is starting: the startup creates the
+        // main window itself, once the update check is done
+        if (!hasVisibleWindows && this.windowManager.hasMainWindow())
             this.windowManager.createMainWindow()
     
     }

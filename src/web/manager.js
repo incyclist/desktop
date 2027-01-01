@@ -53,6 +53,17 @@ class WindowManager {
         this.mainWindow = new MainWindow(this.app);        
     }
 
+    restoreMainWindow() {
+        // not while the page is still loading: the loading screen is shown until then
+        if (!this.mainWindow?.win || !this.mainWindow.isReady)
+            return;
+
+        const win = this.mainWindow.win
+        if (win.isMinimized())
+            win.restore()
+        win.show()
+    }
+
     hasMainWindow() {
         return this.mainWindow!==undefined && this.mainWindow!==null
     }

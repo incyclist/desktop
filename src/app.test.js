@@ -321,26 +321,20 @@ describe('IncyclistApp - activate event (macOS)', () => {
     beforeEach(() => {
         incyclistApp = Object.create(IncyclistApp.prototype)
         incyclistApp.logger = { logEvent: jest.fn() }
-        incyclistApp.windowManager = { hasMainWindow: jest.fn(() => true), createMainWindow: jest.fn() }
+        incyclistApp.windowManager = { restoreMainWindow: jest.fn(), createMainWindow: jest.fn() }
     })
 
-    test('does not create a window while the app is still starting', () => {
-        incyclistApp.windowManager.hasMainWindow.mockReturnValue(false)
-
+    test('brings back the main window if no window is visible, but never creates one', () => {
         incyclistApp.onActive(false)
 
+        expect(incyclistApp.windowManager.restoreMainWindow).toHaveBeenCalledTimes(1)
         expect(incyclistApp.windowManager.createMainWindow).not.toHaveBeenCalled()
-    })
-
-    test('re-creates the main window after the startup, if no window is visible', () => {
-        incyclistApp.onActive(false)
-
-        expect(incyclistApp.windowManager.createMainWindow).toHaveBeenCalledTimes(1)
     })
 
     test('does nothing if a window is visible', () => {
         incyclistApp.onActive(true)
 
+        expect(incyclistApp.windowManager.restoreMainWindow).not.toHaveBeenCalled()
         expect(incyclistApp.windowManager.createMainWindow).not.toHaveBeenCalled()
     })
 })

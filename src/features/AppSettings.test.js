@@ -254,7 +254,7 @@ describe('AppSettings',()=> {
         let s
         let writeError
 
-        const saveErrors = ()=> s.logger.logEvent.mock.calls.filter( ([e])=>e.message==='JSON save error')
+        const saveErrors = (message='JSON save error')=> s.logger.logEvent.mock.calls.filter( ([e])=>e.message===message)
 
         beforeEach( ()=>{
             fs.existsSync.mockReturnValue(true)
@@ -336,6 +336,34 @@ describe('AppSettings',()=> {
             s.state.dirty = true
             await s.fileSync()
             expect(saveErrors()).toHaveLength(2)
+        })
+
+        test('temp file cannot be restored -> is also logged once',async ()=>{
+            writeError = new Error('ENOSPC: no space left on device')
+            // only the copy back fails, not the backup before the save
+            fs.copyFileSync.mockImplementation( (from)=>{ if (from.endsWith('.tmp')) throw new Error('EIO: i/o error') })
+
+            await s.fileSync()
+            await s.fileSync()
+
+            expect(saveErrors()).toHaveLength(1)
+            expect(saveErrors('JSON save Exception')).toHaveLength(1)
+        })
+
+        test('settings changed back after a write error -> are written again',async ()=>{
+            await s.fileSync()
+
+            writeError = new Error('EPERM: operation not permitted')
+            s.settings = {uuid:'2'}
+            s.state.dirty = true
+            await s.fileSync()
+
+            writeError = null
+            s.settings = {uuid:'1'}
+            await s.fileSync()
+
+            expect(fs.writeFile).toHaveBeenCalledTimes(3)
+            expect(JSON.parse(fs.writeFile.mock.lastCall[1])).toEqual({uuid:'1'})
         })
     })
 

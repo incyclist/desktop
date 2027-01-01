@@ -38,3 +38,45 @@ describe('WindowManager - createMainWindow', () => {
         expect(MainWindow).toHaveBeenCalledTimes(2)
     })
 })
+
+describe('WindowManager - restoreMainWindow', () => {
+
+    let manager
+    let win
+
+    beforeEach(() => {
+        win = { isMinimized: jest.fn(() => true), restore: jest.fn(), show: jest.fn() }
+        manager = new WindowManager({})
+        manager.mainWindow = { win, isReady: true }
+    })
+
+    test('restores a minimised window', () => {
+        manager.restoreMainWindow()
+
+        expect(win.restore).toHaveBeenCalled()
+        expect(win.show).toHaveBeenCalled()
+    })
+
+    test('shows a hidden window', () => {
+        win.isMinimized.mockReturnValue(false)
+        manager.restoreMainWindow()
+
+        expect(win.restore).not.toHaveBeenCalled()
+        expect(win.show).toHaveBeenCalled()
+    })
+
+    test('does not show a window that is still loading', () => {
+        manager.mainWindow.isReady = false
+        manager.restoreMainWindow()
+
+        expect(win.show).not.toHaveBeenCalled()
+    })
+
+    test('does nothing without an open main window', () => {
+        manager.mainWindow.win = undefined
+        expect(() => manager.restoreMainWindow()).not.toThrow()
+
+        manager.mainWindow = undefined
+        expect(() => manager.restoreMainWindow()).not.toThrow()
+    })
+})

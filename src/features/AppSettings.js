@@ -435,11 +435,11 @@ class AppSettings {
     }
 
     // a failed save is repeated every few seconds: only log the first one of identical errors
-    logSaveError(err) {
-        if (err.message === this.prevSaveError)
+    logSaveError(message,err) {
+        if (this.prevSaveErrors?.[message] === err.message)
             return;
-        this.prevSaveError = err.message
-        this.logger.logEvent({message:'JSON save error',error:err.message,stack:err.stack})
+        this.prevSaveErrors = {...this.prevSaveErrors, [message]:err.message}
+        this.logger.logEvent({message,error:err.message,stack:err.stack})
     }
 
     doSaveJSON(data,fileName) {
@@ -490,7 +490,9 @@ class AppSettings {
                 this.fs.writeFile(fileName,str,{encoding:'utf8',flag:'w'},(error)=>{
                     
                     if (error) { 
-                        this.logSaveError(error)
+                        this.logSaveError('JSON save error',error)
+                        // the content of the file is unknown now: never skip the next save as 'unchanged'
+                        this.prevDataStr = undefined
     
                         deleteFile(fileName);
                         
@@ -499,7 +501,7 @@ class AppSettings {
                                 this.fs.copyFileSync(bakFile,fileName);
                         }
                         catch( err) {
-                            this.logger.logEvent({message:'JSON save Exception',error:err.message,stack:err.stack})
+                            this.logSaveError('JSON save Exception',err)
                         }
                     }
                     else {
@@ -507,7 +509,7 @@ class AppSettings {
                         // reset, and all further saves would be dropped
                         deleteFile(bakFile);
                         this.prevDataStr = dataStr
-                        this.prevSaveError = undefined
+                        this.prevSaveErrors = undefined
                     }
                     this.state.saveJSONBusy = false;
                     if ( process.env.DEBUG) this.logger.log('saveJSON done',fileName)
@@ -516,7 +518,7 @@ class AppSettings {
                 })
             }
             catch ( err) {
-                this.logSaveError(err)
+                this.logSaveError('JSON save error',err)
                 this.state.saveJSONBusy = false;
                 resolve(false);
             }

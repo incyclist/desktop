@@ -427,12 +427,11 @@ class IncyclistApp
     onActive(hasVisibleWindows) {
         this.logger.logEvent({message:'app event',event:'active'})
 
-        // On macOS it's common to re-create a window in the app when the
-        // dock icon is clicked and there are no other windows open.
-        // macOS also sends this event (several times) while the app is starting: the startup creates the
-        // main window itself, once the update check is done
-        if (!hasVisibleWindows && this.windowManager.hasMainWindow())
-            this.windowManager.createMainWindow()
+        // The dock icon was clicked while the window is minimised or hidden: macOS does not bring it back itself.
+        // Never create a window here: macOS also sends this event (several times) while the app is starting, and
+        // closing the main window quits the app
+        if (!hasVisibleWindows)
+            this.windowManager.restoreMainWindow()
     
     }
 

@@ -35,7 +35,7 @@ class WindowManager {
         if (this.mainWindow!==undefined)
             return this.mainWindow.win;
         if (this.loadingWindow!==undefined)
-            return this.mainWindow.win;
+            return this.loadingWindow.win;
     }
 
     showLoadingWindow() {

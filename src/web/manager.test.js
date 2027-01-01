@@ -80,3 +80,28 @@ describe('WindowManager - restoreMainWindow', () => {
         expect(() => manager.restoreMainWindow()).not.toThrow()
     })
 })
+
+describe('WindowManager - focusActive', () => {
+
+    const createWin = () => ({ isMinimized: jest.fn(() => false), restore: jest.fn(), focus: jest.fn() })
+
+    test('focuses the loading window while there is no main window yet', () => {
+        const manager = new WindowManager({})
+        manager.loadingWindow = { win: createWin() }
+
+        manager.focusActive()
+
+        expect(manager.loadingWindow.win.focus).toHaveBeenCalled()
+    })
+
+    test('focuses the main window once it exists', () => {
+        const manager = new WindowManager({})
+        manager.loadingWindow = { win: createWin() }
+        manager.mainWindow = { win: createWin() }
+
+        manager.focusActive()
+
+        expect(manager.mainWindow.win.focus).toHaveBeenCalled()
+        expect(manager.loadingWindow.win.focus).not.toHaveBeenCalled()
+    })
+})

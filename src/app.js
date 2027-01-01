@@ -191,9 +191,10 @@ class IncyclistApp
         }
 
         this.logger.logEvent({message:'app event',event:'ready', electron:process.versions.electron})
+        // before fetching the secrets: this can take several seconds if the connection is slow or has no internet access
+        this.windowManager.showLoadingWindow()
         await SecretsFeature.getInstance().init({ timeout: 5000 })
         initFeaturesApp( {logger:this.logger} )
-        this.windowManager.showLoadingWindow()
         this.checkForUpdates()?.catch( err => this.logError('checkForUpdates',err))
 
     }

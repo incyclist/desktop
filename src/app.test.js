@@ -17,6 +17,45 @@ const { app, globalShortcut } = require('electron')
 const EventEmitter = require('node:events')
 const AutoUpdate = require('./modules/AutoUpdate')
 const IncyclistApp = require('./app.js')
+const SecretsFeature = require('./features/secrets/feature')
+const { initFeaturesApp } = require('./features')
+
+describe('IncyclistApp - ready event', () => {
+
+    let incyclistApp
+    let secretsLoaded
+
+    beforeEach(() => {
+        jest.clearAllMocks()
+        jest.spyOn(SecretsFeature, 'getInstance').mockReturnValue({
+            init: jest.fn(() => new Promise(resolve => { secretsLoaded = resolve }))
+        })
+
+        incyclistApp = Object.create(IncyclistApp.prototype)
+        incyclistApp.logger = { logEvent: jest.fn() }
+        incyclistApp.state = { ready: true }
+        incyclistApp.windowManager = { showLoadingWindow: jest.fn() }
+        incyclistApp.checkForUpdates = jest.fn().mockResolvedValue()
+    })
+
+    afterEach(() => {
+        SecretsFeature.getInstance.mockRestore()
+    })
+
+    test('shows the loading window while the secrets are still being fetched', async () => {
+        const ready = incyclistApp.onReady()
+
+        expect(incyclistApp.windowManager.showLoadingWindow).toHaveBeenCalledTimes(1)
+        expect(initFeaturesApp).not.toHaveBeenCalled()
+        expect(incyclistApp.checkForUpdates).not.toHaveBeenCalled()
+
+        secretsLoaded('ok')
+        await ready
+
+        expect(initFeaturesApp).toHaveBeenCalledTimes(1)
+        expect(incyclistApp.checkForUpdates).toHaveBeenCalledTimes(1)
+    })
+})
 
 describe('IncyclistApp - app update at startup', () => {
 

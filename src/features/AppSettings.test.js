@@ -217,6 +217,15 @@ describe('AppSettings',()=> {
             
         })
 
+        test('settings changed during the save -> remains dirty',async ()=> {
+            s.state.dirty = true;
+            s.settings = {}
+            s.saveJSON = jest.fn( async ()=>{ s.state.dirty = true; return true })
+
+            await s.fileSync();
+            expect( s.state.dirty).toBeTruthy();
+        })
+
         test('not dirty -> saveJson not called',async ()=> {
             s.state.dirty = false;
             s.settings = {}
@@ -238,6 +247,124 @@ describe('AppSettings',()=> {
             expect( s.state.dirty).toBeTruthy();
         })
 
+    })
+
+    describe('saving the settings file',()=>{
+
+        let s
+        let writeError
+
+        const saveErrors = (message='JSON save error')=> s.logger.logEvent.mock.calls.filter( ([e])=>e.message===message)
+
+        beforeEach( ()=>{
+            fs.existsSync.mockReturnValue(true)
+
+            s = new AppSettings()
+            s.logger = {logEvent:jest.fn()}
+            s.getSettingsFileName = jest.fn( ()=>'settings.json')
+            s.settings = {uuid:'1'}
+            s.state.dirty = true
+
+            writeError = null
+            // as with the real fs, an exception in the callback does not reach the caller of writeFile
+            fs.writeFile.mockImplementation( (_name,_data,_opts,done)=>{
+                setImmediate( ()=>{ try { done(writeError) } catch { /* unhandled exception */ } })
+            })
+        })
+
+        afterEach( ()=>{
+            fs.existsSync.mockReset()
+            fs.unlinkSync.mockReset()
+            fs.copyFileSync.mockReset()
+            fs.writeFile.mockReset()
+        })
+
+        test('temp file cannot be deleted -> further saves still work',async ()=>{
+            fs.unlinkSync.mockImplementation( ()=>{ throw new Error('EBUSY: resource busy or locked') })
+
+            await s.saveJSON({uuid:'1'},'settings.json')
+            expect(s.state.saveJSONBusy).toBe(false)
+
+            await s.saveJSON({uuid:'1',stats:{launches:1}},'settings.json')
+            expect(JSON.parse(fs.writeFile.mock.lastCall[1])).toEqual({uuid:'1',stats:{launches:1}})
+        })
+
+        test('write error -> unchanged settings are saved by the next sync',async ()=>{
+            writeError = new Error('EPERM: operation not permitted')
+            await s.fileSync()
+            expect(s.state.dirty).toBe(true)
+
+            writeError = null
+            await s.fileSync()
+            expect(fs.writeFile).toHaveBeenCalledTimes(2)
+            expect(s.state.dirty).toBe(false)
+        })
+
+        test('disk full while copying the temp file -> remains dirty',async ()=>{
+            fs.copyFileSync.mockImplementation( ()=>{ throw new Error('ENOSPC: no space left on device') })
+
+            await s.fileSync()
+
+            expect(s.state.dirty).toBe(true)
+            expect(s.state.saveJSONBusy).toBe(false)
+        })
+
+        test('sync while another save is running -> is repeated',async ()=>{
+            const first = s.fileSync()
+            s.settings = {uuid:'1',stats:{launches:1}}
+            s.state.dirty = true
+            await s.fileSync()
+            await first
+            expect(s.state.dirty).toBe(true)
+
+            await s.fileSync()
+            expect(JSON.parse(fs.writeFile.mock.lastCall[1])).toEqual({uuid:'1',stats:{launches:1}})
+            expect(s.state.dirty).toBe(false)
+        })
+
+        test('identical errors are logged once, and again after a successful save',async ()=>{
+            writeError = new Error('EPERM: operation not permitted')
+            await s.fileSync()
+            await s.fileSync()
+            expect(saveErrors()).toHaveLength(1)
+
+            writeError = null
+            await s.fileSync()
+
+            writeError = new Error('EPERM: operation not permitted')
+            s.settings = {uuid:'2'}
+            s.state.dirty = true
+            await s.fileSync()
+            expect(saveErrors()).toHaveLength(2)
+        })
+
+        test('temp file cannot be restored -> is also logged once',async ()=>{
+            writeError = new Error('ENOSPC: no space left on device')
+            // only the copy back fails, not the backup before the save
+            fs.copyFileSync.mockImplementation( (from)=>{ if (from.endsWith('.tmp')) throw new Error('EIO: i/o error') })
+
+            await s.fileSync()
+            await s.fileSync()
+
+            expect(saveErrors()).toHaveLength(1)
+            expect(saveErrors('JSON save Exception')).toHaveLength(1)
+        })
+
+        test('settings changed back after a write error -> are written again',async ()=>{
+            await s.fileSync()
+
+            writeError = new Error('EPERM: operation not permitted')
+            s.settings = {uuid:'2'}
+            s.state.dirty = true
+            await s.fileSync()
+
+            writeError = null
+            s.settings = {uuid:'1'}
+            await s.fileSync()
+
+            expect(fs.writeFile).toHaveBeenCalledTimes(3)
+            expect(JSON.parse(fs.writeFile.mock.lastCall[1])).toEqual({uuid:'1'})
+        })
     })
 
     describe('getUuidFromFile',()=>{

@@ -191,9 +191,10 @@ class IncyclistApp
         }
 
         this.logger.logEvent({message:'app event',event:'ready', electron:process.versions.electron})
+        // before fetching the secrets: this can take several seconds if the connection is slow or has no internet access
+        this.windowManager.showLoadingWindow()
         await SecretsFeature.getInstance().init({ timeout: 5000 })
         initFeaturesApp( {logger:this.logger} )
-        this.windowManager.showLoadingWindow()
         this.checkForUpdates()?.catch( err => this.logError('checkForUpdates',err))
 
     }
@@ -425,12 +426,14 @@ class IncyclistApp
 
 
     onActive(hasVisibleWindows) {
-        this.logger.logEvent({message:'app event',event:'active'})
+        this.logger.logEvent({message:'app event',event:'active',hasVisibleWindows})
 
-        // On macOS it's common to re-create a window in the app when the
-        // dock icon is clicked and there are no other windows open.
-        if (!hasVisibleWindows)
-            this.windowManager.createMainWindow()
+        // The dock icon was clicked while the window is minimised or hidden: macOS does not bring it back itself.
+        // Never create a window here: macOS also sends this event (several times) while the app is starting, and
+        // closing the main window quits the app.
+        // hasVisibleWindows can be true although the main window is minimised (e.g. separate developer tools window)
+        if (!hasVisibleWindows || this.windowManager.isMainWindowMinimized())
+            this.windowManager.restoreMainWindow()
     
     }
 

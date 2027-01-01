@@ -35,7 +35,7 @@ class WindowManager {
         if (this.mainWindow!==undefined)
             return this.mainWindow.win;
         if (this.loadingWindow!==undefined)
-            return this.mainWindow.win;
+            return this.loadingWindow.win;
     }
 
     showLoadingWindow() {
@@ -46,7 +46,29 @@ class WindowManager {
     }
 
     createMainWindow() {
+        // every main window runs a complete app (incl. device connections), so there must never be a second one
+        if (this.mainWindow?.win)
+            return;
+
         this.mainWindow = new MainWindow(this.app);        
+    }
+
+    isMainWindowMinimized() {
+        return Boolean(this.mainWindow?.win?.isMinimized())
+    }
+
+    restoreMainWindow() {
+        this.app.logger?.logEvent({message:'restore main window', open:Boolean(this.mainWindow?.win),
+            ready:Boolean(this.mainWindow?.isReady), minimized:this.isMainWindowMinimized()})
+
+        // not while the page is still loading: the loading screen is shown until then
+        if (!this.mainWindow?.win || !this.mainWindow.isReady)
+            return;
+
+        const win = this.mainWindow.win
+        if (this.isMainWindowMinimized())
+            win.restore()
+        win.show()
     }
 
     hasMainWindow() {
